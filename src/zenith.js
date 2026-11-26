@@ -193,7 +193,8 @@ export function auroraForObserver(lat, lon) {
 export async function loadLocalWeather() {
   try {
     const o = S.observer;
-    S.sky.weather = (await getJSON(U.meteo(o.lat, o.lon), { timeout: 15000 })).current || null;
+    const j = await getJSON(U.meteo(o.lat, o.lon), { timeout: 15000 });
+    S.sky.weather = j.current || null; S.sky.weatherOffset = Number(j.utc_offset_seconds) || 0; // current.time is local to the place
     setStatus('meteo', 'ok', { msg: 'Open-Meteo (model)' });
   } catch (e) { setStatus('meteo', 'error', { msg: e.message }); }
   emit('data', 'sky');

@@ -63,7 +63,7 @@ async function loadNewsEvents() {
 function fromData() {
   const out = [], D = S.data;
   for (const q of D.quakes || []) out.push({ kind: 'event', id: 'quake:' + q.id, title: q.name, cat: 'Quake', sev: q.mag >= 7 || q.tsunami ? 5 : q.mag >= 6 ? 4 : q.mag >= 5 ? 3 : q.mag >= 4 ? 2 : 1, t: q.time, src: 'USGS', url: q.url, lat: q.lat, lon: q.lon, ref: ['quake', q.id] });
-  for (const s of D.storms || []) out.push({ kind: 'event', id: 'storm:' + s.id, title: s.name, cat: 'Cyclone', sev: s.alert === 'Red' || s.windKts >= 113 ? 5 : s.alert === 'Orange' || s.windKts >= 64 ? 4 : 3, t: s.updated, src: s.gdacs ? 'GDACS' : 'NASA EONET', lat: s.lat, lon: s.lon, ref: ['storm', s.id] });
+  for (const s of (D.storms || []).filter((x) => !x.past)) out.push({ kind: 'event', id: 'storm:' + s.id, title: s.name, cat: 'Cyclone', sev: s.alert === 'Red' || s.windKts >= 113 ? 5 : s.alert === 'Orange' || s.windKts >= 64 ? 4 : 3, t: s.updated, src: s.gdacs ? 'GDACS' : 'NASA EONET', lat: s.lat, lon: s.lon, ref: ['storm', s.id] });
   const L = D.layers || {};
   const lvl = (x) => String(x || '').toLowerCase();
   for (const it of L.disasters?.items || []) { const a = lvl(it.raw?.alertlevel || it.raw?.alertLevel || it.raw?.severity); out.push({ kind: 'event', id: 'ge:' + it.id, title: it.name, cat: 'Disaster', sev: a.includes('red') ? 5 : a.includes('orange') ? 4 : 2, t: Date.parse(it.raw?.fromdate || it.raw?.date || '') || null, src: 'GDACS', lat: it.lat, lon: it.lon, ref: ['ge', it.id] }); }

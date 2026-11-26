@@ -29,13 +29,14 @@ ZENITH OPS
 ├── VIEWS ──── AR sky (camera · fisheye · 360°) · Flat map · Globe · City 3D · Split · God mode — all linked
 ├── AIR ────── every aircraft worldwide (live ADS-B around the map + OpenSky world snapshot), silhouettes by type, drones (BLE Remote ID)
 ├── SPACE ──── satellites (SGP4 from CelesTrak TLEs), ISS, planets, Moon, Jupiter's moons, launches, fireballs, space weather
-├── EARTH ──── cyclones (GDACS, with NHC / JTWC / JMA / IMD links per basin), earthquakes (USGS), fires, volcanoes, air quality, buoys
+├── EARTH ──── cyclones: active + ended in the last 30 days (GDACS, NASA EONET; NHC / JTWC / JMA / IMD links), earthquakes (USGS), fires, volcanoes, air quality, buoys
 ├── WEATHER ── wind particles · pressure + isobars (H/L) · clouds · rain · temperature · 72 h slider · "coming up" scan
 ├── EVENTS ─── one board of conflicts, accidents, disasters, severe weather and quakes, ranked 1–5 (GDELT + alert feeds)
 ├── STELLAR ── IAU CBAT supernova / nova / comet reports marked in AR · Moon phases and conjunctions for 30 days
 ├── CITY 3D ── OpenStreetMap buildings around any place, loads the next area as you pan, nearby public cameras
 ├── INTEL ──── area search ("what is inside Kolkata right now?"), camera wall, live TV, news wire
 ├── ZADIEN ─── chat + navigator · brains: Zadien server → local AI (Ollama, e.g. Qwen) → built-in navigator
+├── DATA CHECK ─ one tap tests every feed on the device: answers? items? data age? second-source cross-checks
 └── PLATFORMS ─ Android (WebView + Java bridge: camera, GPS, BLE, CORS-free fetch) · Ubuntu (.deb, Python launcher)
 ```
 
@@ -60,6 +61,20 @@ ollama serve &
 ollama pull qwen2.5:1.5b     # or any model you already have
 ```
 Then in Zenith Ops, open Zadien → Connections → Local AI → **Test + list models**.
+
+### Live data check
+Setup → **Check live data** (or tell Zadien "check live data") tests every feed on the device itself, over its own network.
+For each tab it reports whether the feed answered, how many items arrived and how old the newest data is. Two values are
+compared with an independent second source:
+- the local Open-Meteo temperature against the nearest airport METAR;
+- aircraft near you, as seen by both adsb.lol and adsb.fi.
+
+It also checks that the ISS altitude computed from the orbit data is inside 370–460 km. Rows are marked ok / to watch / failing.
+
+### Storm Ops (the Akvan tracker)
+Shows active cyclones worldwide plus storms that **ended in the last 30 days**. For example, Cyclone Akvan (Bay of Bengal,
+Nov 2026) stays selectable after landfall, with its track, its GDACS report and news. Ended storms are dimmed and marked
+"(ended)" on the maps. They never appear as live events or in the AR sky.
 
 ## Architecture
 
@@ -119,12 +134,12 @@ npx esbuild src/main.js --bundle --minify --format=iife --target=es2019 --source
 Guardian Open Platform (news), Firebase RTDB (shared cache).
 
 ## Tests
-235 automated checks:
-- `node tests/node_test.mjs`: 41 unit checks, including Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
-  phases against published times, OpenSky parsing, weather sampling, the local-AI address guard and navigator command parsing.
-- `python3 -I tests/browser_test.py` … `browser_test7.py`: 194 end-to-end checks in headless Chromium through the real PC
+253 automated checks:
+- `node tests/node_test.mjs`: 43 unit checks, including Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
+  phases against published times, OpenSky parsing, weather sampling, the local-AI address guard, navigator command parsing, storm-name matching and the GDACS cyclone query.
+- `python3 -I tests/browser_test.py` … `browser_test8.py`: 210 end-to-end checks in headless Chromium through the real PC
   launcher, with every feed mocked in its service's real format. They cover every layer, the views, Storm Ops, weather,
-  events, fisheye/360°, City 3D, phone layouts, and the Zadien assistant against mock Zadien and Ollama servers.
+  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones and the live data check.
 
 ## Data sources
 ADS-B: [adsb.lol](https://api.adsb.lol), [adsb.fi](https://opendata.adsb.fi), [OpenSky Network](https://opensky-network.org) ·

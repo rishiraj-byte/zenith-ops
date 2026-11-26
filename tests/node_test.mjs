@@ -105,12 +105,16 @@ const AI = (await import(root + 'assistant.js'))._test;
 const acts = (t) => JSON.stringify(AI.rules(t)?.actions || null);
 const cases = [['show wind', [{ do: 'weather', mode: 'wind' }]], ['Go to Tokyo', [{ do: 'goto', place: 'tokyo' }]], ['fly to new york city please', [{ do: 'goto', place: 'new york city' }]], ['open events', [{ do: 'panel', name: 'events' }]],
   ['show me the globe', [{ do: 'view', view: 'globe' }]], ['fisheye', [{ do: 'armode', mode: 'fisheye' }]], ['360 view', [{ do: 'armode', mode: 'pano' }]], ['turn off the rain', [{ do: 'weather', mode: 'off' }]], ['god mode', [{ do: 'view', view: 'god' }]],
-  ['where is ISS', [{ do: 'find', query: 'iss' }]], ['show planes', [{ do: 'layer', name: 'aircraft', on: true }, { do: 'view', view: 'flat' }]], ['pressure', [{ do: 'weather', mode: 'pressure' }]], ["what's overhead?", null], ['why is the sky blue', null]];
+  ['where is ISS', [{ do: 'find', query: 'iss' }]], ['check live data', [{ do: 'check' }]], ['show planes', [{ do: 'layer', name: 'aircraft', on: true }, { do: 'view', view: 'flat' }]], ['pressure', [{ do: 'weather', mode: 'pressure' }]], ["what's overhead?", null], ['why is the sky blue', null]];
 const badRules = cases.filter(([t, w]) => acts(t) !== JSON.stringify(w));
-check('navigator commands parsed (14 phrasings)', !badRules.length, badRules.map(([t]) => `${t} → ${acts(t)}`).join('; '));
+check('navigator commands parsed (15 phrasings)', !badRules.length, badRules.map(([t]) => `${t} → ${acts(t)}`).join('; '));
 const pa = AI.parseActions('Sure, heading there.\nACTION {"do":"goto","place":"Paris"}\n```\nACTION: {"do":"weather","mode":"rain"}\n```\nACTION {broken');
 check('ACTION lines pulled out of an AI reply (plain, code-fenced; broken JSON ignored)', pa.actions.length === 2 && pa.actions[0].place === 'Paris' && pa.actions[1].mode === 'rain' && !/ACTION \{"do/.test(pa.text) && pa.text.startsWith('Sure'), JSON.stringify(pa));
 check('model choice: saved model, else a Qwen, else the first', AI.pickModel(['llama3', 'qwen2.5:1.5b'], '') === 'qwen2.5:1.5b' && AI.pickModel(['llama3', 'qwen2.5:1.5b'], 'llama3') === 'llama3' && AI.pickModel(['phi3'], 'gone') === 'phi3');
+
+check('storm names: GDACS "Tropical Cyclone AKVAN-26" ↔ EONET "Tropical Cyclone Akvan" match; display "Tropical Cyclone Akvan"', FD.stormBaseName('Tropical Cyclone AKVAN-26') === 'akvan' && FD.stormBaseName('Severe Cyclonic Storm Akvan') === 'akvan' && FD.prettyStormName('Tropical Cyclone AKVAN-26') === 'Tropical Cyclone Akvan' && FD.prettyStormName('Typhoon FUNG-WONG-25') === 'Typhoon Fung-Wong');
+const gu = new URL(FD.URLS.gdacs(30));
+check('GDACS query: cyclones only, 30 days, all alert levels', gu.searchParams.get('eventlist') === 'TC' && gu.searchParams.get('alertlevel') === 'green;orange;red' && Math.floor((Date.now() - Date.parse(gu.searchParams.get('fromdate'))) / 864e5) === 30, gu.search);
 
 console.log(ok.map((x) => 'PASS ' + x).join('\n'));
 if (bad.length) { console.log(bad.map((x) => 'FAIL ' + x).join('\n')); process.exit(1); }

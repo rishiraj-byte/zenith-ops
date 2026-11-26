@@ -92,8 +92,10 @@ function context() {
   const iss = (S.data.sats || []).find((s) => /ISS \(ZARYA\)/.test(s.name)); if (iss && Number.isFinite(iss.el)) L.push(`ISS: ${iss.el > 0 ? `in your sky, alt ${Math.round(iss.el)}° ${compass(iss.az)}` : 'below your horizon'}`);
   const ac = (S.data.aircraft || []).filter((a) => Number.isFinite(a.lat)).map((a) => [a, haversineKm(o.lat, o.lon, a.lat, a.lon)]).sort((x, y) => x[1] - y[1]);
   L.push(`AIRCRAFT: ${(S.data.aircraft || []).length} tracked; nearest: ${ac.slice(0, 3).map(([a, d]) => `${a.name}${a.type ? ' (' + a.type + ')' : ''} ${km(d)} away at ${a.altFt ? Math.round(a.altFt) + ' ft' : 'ground'}`).join('; ') || 'none'}`);
-  const st = (S.data.storms || []).map((s) => `${s.name}${s.windKts ? ' ' + Math.round(s.windKts) + ' kt' : ''}${s.alert ? ' (' + s.alert + ')' : ''} ${km(haversineKm(o.lat, o.lon, s.lat, s.lon))} away`);
-  L.push(`CYCLONES / STORMS: ${st.join('; ') || 'none active in the feeds'}`);
+  const st = (S.data.storms || []).filter((s) => !s.past).map((s) => `${s.name}${s.windKts ? ' ' + Math.round(s.windKts) + ' kt' : ''}${s.alert ? ' (' + s.alert + ')' : ''} ${km(haversineKm(o.lat, o.lon, s.lat, s.lon))} away`);
+  L.push(`CYCLONES / STORMS ACTIVE NOW: ${st.join('; ') || 'none active anywhere in GDACS / NASA EONET'}`);
+  const ended = (S.data.storms || []).filter((s) => s.past).map((s) => `${s.name} (ended ${new Date(s.ended).toDateString().slice(4, 10)})`);
+  if (ended.length) L.push(`CYCLONES ENDED IN THE LAST 30 DAYS: ${ended.join('; ')}`);
   const q = (S.data.quakes || []).slice().sort((a, b) => b.mag - a.mag).slice(0, 3).map((x) => `M${x.mag.toFixed(1)} ${x.name} (${fmtAge(Date.now() - x.time)} ago)`);
   if (q.length) L.push(`EARTHQUAKES (strongest): ${q.join('; ')}`);
   const ev = (S.data.events || []).slice(0, 6).map((e) => `[${e.sev} ${SEV_NAME[e.sev]}] ${e.cat}: ${e.title}${e.place ? ' — ' + e.place : ''}`);
@@ -106,7 +108,7 @@ function context() {
 const SYSTEM = `You are Zadien, the assistant built into Zenith Ops, a live console for the sky, aircraft, satellites, weather, cyclones and world events.
 Answer in at most 4 short sentences. Use the LIVE DATA below for anything about what is happening now; if it is not there, say you don't have it in the app. Never invent numbers.
 To make the app do something, end with exactly one line: ACTION {"do":"goto","place":"Tokyo"}
-Allowed actions: goto {place} · view {view: ar|flat|globe|city|god} · weather {mode: wind|pressure|clouds|rain|temp|off} · panel {name: events|weather|storms|sky|cams|find|intel|live} · find {query} · armode {mode: camera|fisheye|pano} · layer {name, on: true|false}.
+Allowed actions: goto {place} · view {view: ar|flat|globe|city|god} · weather {mode: wind|pressure|clouds|rain|temp|off} · panel {name: events|weather|storms|sky|cams|find|intel|live} · find {query} · armode {mode: camera|fisheye|pano} · layer {name, on: true|false} · check {} (tests every live feed).
 Only add an ACTION when the user asks to see, show, open, go to, find or change something.`;
 
 // ── built-in navigator: plain commands + answers from live data, no AI needed ─────────────────────────────────────
@@ -114,6 +116,7 @@ const VIEWS = { ar: 'ar', sky: 'ar', 'ar view': 'ar', 'ar sky': 'ar', camera: 'a
 const WXW = { wind: 'wind', winds: 'wind', pressure: 'pressure', isobars: 'pressure', clouds: 'clouds', cloud: 'clouds', 'cloud cover': 'clouds', rain: 'rain', precipitation: 'rain', temperature: 'temp', temp: 'temp', heat: 'temp' };
 function rules(text) {
   const t = text.toLowerCase().replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (/^(?:run (?:a |the )?)?(?:(?:live )?data check|check (?:the |all )?(?:live )?(?:data|feeds)|(?:are|is) (?:the )?(?:data|feeds) (?:live|working|ok|accurate)|test (?:the |all )?feeds)$/.test(t)) return { actions: [{ do: 'check' }] };
   if (/\bfish ?eye\b/.test(t)) return { actions: [{ do: 'armode', mode: 'fisheye' }] };
   if (/\b(360|panorama|full view)\b/.test(t)) return { actions: [{ do: 'armode', mode: 'pano' }] };
   let m = /^(?:turn off|hide|disable|remove|clear)\s+(?:the\s+)?(wind|winds|pressure|isobars|clouds?|rain|temperature|temp|weather)(?: (?:layer|overlay|map))?$/.exec(t);
@@ -146,8 +149,10 @@ function infoAnswer(text) {
     return `Above you now: ${up.join(', ') || 'no planets, Sun or Moon'}. ${near.length ? 'Aircraft in view: ' + near.join(', ') + '. ' : ''}${sats} tracked satellites are more than 10° up and sunlit.`;
   }
   if (/cyclone|storm|hurricane|typhoon/.test(t)) {
-    const st = (S.data.storms || []).map((s) => [s, haversineKm(o.lat, o.lon, s.lat, s.lon)]).sort((a, b) => a[1] - b[1]);
-    return st.length ? `Active storms: ${st.slice(0, 4).map(([s, d]) => `${s.name}${s.windKts ? ' (' + Math.round(s.windKts) + ' kt)' : ''}, ${Math.round(d)} km from you`).join('; ')}.` : 'No active cyclones in the storm feeds right now.';
+    const st = (S.data.storms || []).filter((s) => !s.past).map((s) => [s, haversineKm(o.lat, o.lon, s.lat, s.lon)]).sort((a, b) => a[1] - b[1]);
+    const ended = (S.data.storms || []).filter((s) => s.past).sort((a, b) => b.ended - a.ended).slice(0, 3).map((s) => `${s.name} (ended ${fmtAge(Date.now() - s.ended)} ago)`);
+    return (st.length ? `Active storms: ${st.slice(0, 4).map(([s, d]) => `${s.name}${s.windKts ? ' (' + Math.round(s.windKts) + ' kt)' : ''}, ${Math.round(d)} km from you`).join('; ')}.` : 'No active cyclones anywhere in the storm feeds right now.')
+      + (ended.length ? ` Recently ended: ${ended.join('; ')}.` : '');
   }
   if (/event|news|happening|war|conflict|attack|accident|disaster/.test(t)) {
     const ev = (S.data.events || []).slice(0, 4);
@@ -208,7 +213,7 @@ export async function ask(text) {
 
 // ── panel ────────────────────────────────────────────────────────────────────────────────────────────────────────
 let root = null;
-const CHIPS = ["What's overhead?", 'Any cyclones near me?', "What's happening in the world?", 'Show wind', 'Open events', 'Go to Tokyo', 'Fisheye'];
+const CHIPS = ["What's overhead?", 'Any cyclones near me?', "What's happening in the world?", 'Check live data', 'Show wind', 'Open events', 'Go to Tokyo', 'Fisheye'];
 function bubble(m) {
   if (m.role === 'wait') return '<div class="ai-msg bot wait"><i></i><i></i><i></i></div>';
   if (m.role === 'user') return `<div class="ai-msg me">${esc(m.text)}</div>`;

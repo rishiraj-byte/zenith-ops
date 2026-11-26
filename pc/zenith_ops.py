@@ -61,7 +61,7 @@ def local_ai_host(host):
     except OSError:
         return False
     return bool(addrs) and all(_private_ip(a.split('%')[0]) for a in addrs)
-VERSION = '5.1.0'
+VERSION = '5.1.1'
 UA = f'ZenithOps/{VERSION} (+desktop launcher; personal use)'
 
 

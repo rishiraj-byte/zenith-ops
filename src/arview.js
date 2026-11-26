@@ -402,6 +402,7 @@ export class ARView {
     // storms on the horizon (bearing from you)
     if (L.storms) {
       for (const s of S.data.storms) {
+        if (s.past) continue; // ended storms are not in your sky
         const d = haversineKm(S.observer.lat, S.observer.lon, s.lat, s.lon);
         if (d > 3000) continue;
         const brg = bearingDeg(S.observer.lat, S.observer.lon, s.lat, s.lon);

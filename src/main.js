@@ -26,6 +26,7 @@ import { loadTransients, updateSkyEvents } from './stellar.js';
 import { attachTip } from './tooltip.js';
 import { openSkyState } from './feeds.js';
 import { renderAI, setNavigator, ask as aiAsk } from './assistant.js';
+import { runDataCheck, paintCheck, checkText } from './datacheck.js';
 import { WX_MODES } from './wx.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -227,6 +228,7 @@ function buildLayers() {
   $('#chkUtc').addEventListener('change', (ev) => { S.utc = ev.target.checked; saveSettings(); });
   $('#chkLow').checked = S.lowPower;
   $('#chkLow').addEventListener('change', (ev) => { S.lowPower = ev.target.checked; Object.values(panes).forEach((p) => p?.view.resize()); });
+  $('#btnCheck').addEventListener('click', () => runDataCheck($('#dataCheck'), { all: $('#chkAllLayers').checked }));
   $('#btnDiag').addEventListener('click', () => { const t = diagText(); (navigator.clipboard?.writeText(t) || Promise.reject(new Error('no clipboard'))).then(() => toast('Diagnostics copied: paste them into the chat')).catch(() => { GE.log('Diagnostics:\n' + t); toast('Diagnostics written to the Log panel'); }); });
   $('#stormLegend').innerHTML = STORM_COLORS.map(([k, c]) => `<span><i style="background:${c}"></i>${k}+</span>`).join('') + ' <em>kt (EONET wind)</em>';
 }
@@ -349,6 +351,12 @@ const NAVIGATOR = {
     if (!visibleSlots().some((s) => S[slotKey(s)] === 'ar')) { if (S.god) setGod(false); setView('A', 'ar'); }
     setArMode(m); return { camera: 'AR camera view', fisheye: 'Fisheye whole-sky view', pano: '360° panorama' }[m];
   },
+  async check() {
+    if (openDrawer !== 'layers') toggleDrawer('layers');
+    setTimeout(() => $('#dataCheckHead')?.scrollIntoView({ block: 'start' }), 60);
+    await runDataCheck($('#dataCheck'));
+    return 'Live data check: ' + (S.dataCheck?.summary || 'see Setup');
+  },
   layer({ name, on: onArg }) {
     const item = resolveLayer(name); if (!item) throw new Error(`no layer called “${name}”`);
     const want = onArg !== false && onArg !== 'false', id = item.split(':')[1];
@@ -394,7 +402,7 @@ function diagText() {
   const views = ['A', 'B', 'C'].filter((s) => panes[s]).map((s) => `${s}:${panes[s].kind} ${n(panes[s].view.drawMs)} ms/frame`).join(' · ');
   const layers = Object.entries(S.geLayers).filter(([, on]) => on).map(([id]) => `${id} ${S.data.layers[id]?.items?.length ?? '…'}`).join(', ');
   const feeds = Object.entries(S.status).map(([k, v]) => `${k}: ${v.state}${v.n !== undefined ? ' ' + v.n : ''}${v.msg ? ' (' + String(v.msg).slice(0, 80) + ')' : ''}`).join('\n  ');
-  return `Zenith Ops 5.1.0 · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · assistant ${S.ai.mode}${S.ai.zadienUrl ? ' (Zadien set)' : ''}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}`;
+  return `Zenith Ops 5.1.1 · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · assistant ${S.ai.mode}${S.ai.zadienUrl ? ' (Zadien set)' : ''}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}\n${checkText()}`;
 }
 function renderDiag() { const el = $('#diag'); if (el) el.textContent = diagText(); }
 
@@ -512,12 +520,12 @@ function renderCard() {
       break;
     }
     case 'storm': {
-      sub = `CYCLONE / STORM${e.alert ? ` · GDACS ${esc(e.alert).toUpperCase()}` : ''}`;
+      sub = `${e.past ? 'PAST CYCLONE · ENDED ' + esc(new Date(e.ended).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toUpperCase()) : 'CYCLONE / STORM'}${e.alert ? ` · GDACS ${esc(e.alert).toUpperCase()}` : ''}`;
       const tr = e.track, last = tr[tr.length - 1], prev = tr.length > 1 ? tr[tr.length - 2] : null;
       let motion = '';
       if (prev && last.t > prev.t) { const dkm = haversineKm(prev.lat, prev.lon, last.lat, last.lon), hrs = (last.t - prev.t) / 3600e3; const b = bearingDeg(prev.lat, prev.lon, last.lat, last.lon); motion = `${compass(b)} at ${(dkm / hrs).toFixed(0)} km/h <em>(computed from last 2 fixes)</em>`; }
-      body = row('Wind (last fix)', e.windKts ? `${e.windKts} kt ≈ ${Math.round(e.windKts * 1.852)} km/h` : '') + row('Position', fmtLatLon(e.lat, e.lon)) + row('Last fix', last.t ? `${tm(new Date(last.t))} (${fmtAge(Date.now() - last.t)} ago)` : '')
-        + row('Motion', motion) + row('From you', fromYou(e)) + row('Track points', tr.length) + row('Country', esc(e.country)) + row('GDACS', esc(e.gdacs?.severity || ''));
+      body = (e.past ? row('Status', `ended ${fmtAge(Date.now() - e.ended)} ago, not a live storm`) : '') + row('Wind (last fix)', e.windKts ? `${e.windKts} kt ≈ ${Math.round(e.windKts * 1.852)} km/h` : e.gdacs?.peakKmh ? `peak ${Math.round(e.gdacs.peakKmh)} km/h (GDACS)` : '') + row('Position', fmtLatLon(e.lat, e.lon)) + row('Last fix', last.t ? `${tm(new Date(last.t))} (${fmtAge(Date.now() - last.t)} ago)` : '')
+        + row('Motion', e.past ? '' : motion) + row('From you', fromYou(e)) + row('Track points', tr.length) + row('Country', esc(e.country)) + row('GDACS', esc(e.gdacs?.severity || ''));
       const links = [];
       (e.sources || []).forEach((s) => s.url && links.push(`<a target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.id)}</a>`));
       if (e.gdacs?.report) links.push(`<a target="_blank" rel="noopener" href="${esc(e.gdacs.report)}">GDACS report</a>`);
@@ -682,12 +690,14 @@ document.addEventListener('click', async (ev) => {
 
 // ── Storm list (Akvan tracker, generalised to every active storm) ───────
 function renderStorms() {
-  const list = [...S.data.storms].map((s) => ({ s, d: haversineKm(S.observer.lat, S.observer.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d);
+  const list = S.data.storms.filter((s) => !s.past).map((s) => ({ s, d: haversineKm(S.observer.lat, S.observer.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d);
+  const recent = S.data.storms.filter((s) => s.past).sort((a, b) => b.ended - a.ended);
   const st = S.status.storms;
   $('#stormList').innerHTML = (list.length ? list.map(({ s, d }) => `<button class="storm" data-act="stormsel" data-id="${esc(s.id)}">
       <i style="background:${stormColor(s.windKts)}"></i><b data-act="stormsel" data-id="${esc(s.id)}">${esc(s.name)}</b>
       <small data-act="stormsel" data-id="${esc(s.id)}">${s.windKts ? s.windKts + ' kt · ' : ''}${s.alert ? 'GDACS ' + esc(s.alert) + ' · ' : ''}${Math.round(d).toLocaleString()} km ${compass(bearingDeg(S.observer.lat, S.observer.lon, s.lat, s.lon))} · fix ${fmtAge(Date.now() - s.updated)} ago</small></button>`).join('')
-    : `<div class="dim">${st?.state === 'loading' ? 'Loading…' : st?.state === 'error' ? 'Feeds unreachable: ' + esc(st.msg) : 'No active tropical cyclones or severe storms in EONET / GDACS right now.'}</div>`);
+    : `<div class="dim">${st?.state === 'loading' ? 'Loading…' : st?.state === 'error' ? 'Feeds unreachable: ' + esc(st.msg) : 'No active tropical cyclones anywhere right now (GDACS + NASA EONET).'}</div>`)
+    + (recent.length ? `<div class="dh sm">Ended in the last 30 days</div>` + recent.map((s) => `<button class="storm past" data-act="stormsel" data-id="${esc(s.id)}"><i></i><b data-act="stormsel" data-id="${esc(s.id)}">${esc(s.name)}</b><small data-act="stormsel" data-id="${esc(s.id)}">ended ${fmtAge(Date.now() - s.ended)} ago${s.alert ? ' · GDACS ' + esc(s.alert) : ''}</small></button>`).join('') : '');
 }
 
 // ── Search ───────────────────────────────────────────────────────────────
@@ -697,7 +707,8 @@ function renderFind() {
   if (q.length >= 2) {
     const add = (kind, arr, label) => { for (const x of arr) { if (res.length > 60) break; if (String(x.name || x.title).toLowerCase().includes(q) || String(x.id).toLowerCase() === q) res.push({ kind, x, label }); } };
     add('body', S.data.bodies, 'planet');
-    add('storm', S.data.storms, 'storm');
+    add('storm', S.data.storms.filter((x) => !x.past), 'storm');
+    add('storm', S.data.storms.filter((x) => x.past), 'storm (ended)');
     add('sat', S.data.sats, 'satellite');
     add('aircraft', S.data.aircraft, 'aircraft');
     if (S.data.stars) add('star', S.data.stars.list.filter((s) => s.proper), 'star');
@@ -726,7 +737,7 @@ document.addEventListener('click', (ev) => { const c = ev.target.closest('#statu
 
 // MissionHud-style overlay: clock, mode, location, live counts
 function renderHud() {
-  const counts = [['SAT', S.data.sats.length], ['AIR', S.data.aircraft.length], ['STORM', S.data.storms.length]]; // per-layer counts live on the left rail
+  const counts = [['SAT', S.data.sats.length], ['AIR', S.data.aircraft.length], ['STORM', S.data.storms.filter((x) => !x.past).length]]; // per-layer counts live on the left rail
   if (S.layers.drones) counts.push(['DRONE', (S.data.drones || []).length]);
   const h = `<b>${new Date().toISOString().slice(11, 19)}Z</b> · ${esc(S.shader)} · ${fmtLatLon(S.observer.lat, S.observer.lon)}<br>${counts.map(([k, v]) => `${esc(k)} ${v.toLocaleString()}`).join(' · ')}`;
   document.querySelectorAll('.hud').forEach((el) => { el.innerHTML = h; });
@@ -801,6 +812,7 @@ async function boot() {
   applyKeys(); RID.installBridge();
   buildChrome(); bindArTools();
   on('sel', () => { updateSelectedStar(); cardExtra = { key: null, html: '' }; renderCard(); });
+  on('sel', () => { if (openDrawer === 'storms' && S.sel?.kind === 'storm') PN.renderStormOps(); }); // picking a storm in Storm Ops updates its card at once
   on('status', renderStatus);
   startGps(false);
   if (!S.manualLocation) applyLocation(S.observer);

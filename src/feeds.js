@@ -20,7 +20,9 @@ export const URLS = {
   opensky: 'https://opensky-network.org/api/states/all?extended=1',
   usgs: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
   eonet: 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=1200',
-  gdacs: 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH',
+  // GDACS SEARCH returns at most 100 events, so ask for cyclones only, over the last 30 days (API quickstart:
+  // eventlist / fromdate / todate / alertlevel). Without filters, earthquakes and floods crowd the cyclones out.
+  gdacs: (days = 30) => `https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC&fromdate=${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&todate=${new Date(Date.now() + 864e5).toISOString().slice(0, 10)}&alertlevel=green;orange;red`,
   gdelt: (q) => `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=ArtList&format=json&maxrecords=30&sort=DateDesc&timespan=3d`,
   world: 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
   stars: 'https://cdn.jsdelivr.net/npm/d3-celestial@0.7.35/data/stars.6.json',
@@ -181,7 +183,7 @@ function parseAc(ac, provider) {
 let acBusy = false, extraT = 0, extraList = [];
 const lastHit = {};
 // at most one request per second per provider (their published limit)
-async function paced(host, fn) {
+export async function paced(host, fn) {
   const wait = (lastHit[host] || 0) + 1100 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastHit[host] = Date.now();
@@ -296,6 +298,10 @@ export function updateAircraft(date) {
 }
 
 // ── Storms: NASA EONET severe storms (with track) + GDACS tropical cyclones ─
+// GDACS names storms like "Tropical Cyclone AKVAN-26": base name "akvan" for matching, "Tropical Cyclone Akvan" for display.
+export const stormBaseName = (n) => String(n || '').replace(/^(super\s+)?(severe\s+)?(very\s+severe\s+)?(tropical\s+(cyclone|storm|depression)|cyclonic\s+storm|cyclone|typhoon|hurricane|storm)\s+/i, '').replace(/-\d{2}$/, '').trim().toLowerCase();
+export const prettyStormName = (n) => String(n || '').replace(/\b([A-Z][A-Z'-]{2,}?)(-\d{2})?\b(?![a-z])/g, (m, w) => w[0] + w.slice(1).toLowerCase()).trim();
+export const activeStorms = () => S.data.storms.filter((st) => !st.past);
 export async function loadStorms() {
   setStatus('storms', 'loading');
   const storms = [];
@@ -320,28 +326,47 @@ export async function loadStorms() {
     }
   } catch (e) { errs.push('EONET: ' + e.message); }
   try {
-    const g = await getJSON(URLS.gdacs, { timeout: 25000 });
+    const g = await getJSON(URLS.gdacs(30), { timeout: 25000 });
+    const byId = new Map(); // one entry per storm: its latest episode
     for (const f of g.features || []) {
       const pr = f.properties || {};
       if (String(pr.eventtype).toUpperCase() !== 'TC') continue;
+      const mod = Date.parse(pr.datemodified || pr.todate || pr.fromdate) || 0, prev = byId.get(pr.eventid);
+      if (!prev || mod >= prev.mod) byId.set(pr.eventid, { f, pr, mod });
+    }
+    for (const { f, pr, mod } of byId.values()) {
       const c = f.geometry?.coordinates;
       if (!Array.isArray(c)) continue;
       const lon = Number(c[0]), lat = Number(c[1]);
       if (!Number.isFinite(lat)) continue;
-      const updated = Date.parse(pr.datemodified || pr.todate || pr.fromdate);
-      if (String(pr.iscurrent).toLowerCase() !== 'true' && !(Date.now() - updated < 14 * 86400e3)) continue;
+      const to = Date.parse(pr.todate) || mod, cur = String(pr.iscurrent).toLowerCase();
+      const active = cur === 'true' || (cur !== 'false' && Date.now() - to < 36 * 3600e3);
+      if (!active && !(Date.now() - to < 30 * 864e5)) continue;
+      const sev = pr.severitydata || {};
       const g0 = {
-        alert: pr.alertlevel || null, country: pr.country || '', severity: pr?.severitydata?.severitytext || '',
+        alert: pr.alertlevel || null, country: pr.country || '', severity: sev.severitytext || '',
         report: pr?.url?.report || pr?.url?.details || null, geometryUrl: pr?.url?.geometry || null,
         from: pr.fromdate, to: pr.todate, gdacsName: pr.name || pr.eventname || '', eventId: pr.eventid,
+        peakKmh: String(sev.severityunit || '').toLowerCase() === 'km/h' && Number.isFinite(Number(sev.severity)) ? Number(sev.severity) : null,
       };
-      const near = storms.find((s) => haversineKm(s.lat, s.lon, lat, lon) < 600 || (g0.gdacsName && s.name.toLowerCase().includes(String(pr.eventname || '').toLowerCase()) && pr.eventname));
+      const base = stormBaseName(pr.eventname || pr.name);
+      const sameName = (st) => base && stormBaseName(st.name) === base;
+      // an ended storm only merges with a same-named one; a live one also with an EONET storm within 600 km
+      const near = storms.find((st) => sameName(st) || (active && !st.past && haversineKm(st.lat, st.lon, lat, lon) < 600));
       if (near) Object.assign(near, { gdacs: g0, alert: g0.alert, country: g0.country });
-      else storms.push({ kind: 'storm', id: 'gdacs-' + pr.eventid, name: pr.name || `Tropical cyclone ${pr.eventname || ''}`.trim(), lat, lon, track: [{ lat, lon, t: updated }], windKts: null, updated, sources: [{ id: 'GDACS', url: g0.report }], gdacs: g0, alert: g0.alert, country: g0.country });
+      else {
+        storms.push({
+          kind: 'storm', id: 'gdacs-' + pr.eventid, name: prettyStormName(pr.name || `Tropical Cyclone ${pr.eventname || ''}`), lat, lon,
+          track: [{ lat, lon, t: mod }], windKts: null, updated: mod, sources: [{ id: 'GDACS', url: g0.report }], gdacs: g0, alert: g0.alert, country: g0.country,
+          past: !active, ended: active ? null : to,
+        });
+      }
     }
   } catch (e) { errs.push('GDACS: ' + e.message); }
+  storms.forEach((st) => { st.past = !!st.past; });
   S.data.storms = storms;
-  setStatus('storms', errs.length === 2 ? 'error' : errs.length ? 'partial' : 'ok', { n: storms.length, msg: errs.join('; ') || 'EONET + GDACS' });
+  const live = storms.filter((st) => !st.past).length;
+  setStatus('storms', errs.length === 2 ? 'error' : errs.length ? 'partial' : 'ok', { n: live, recent: storms.length - live, msg: errs.join('; ') || `EONET + GDACS · ${live} active, ${storms.length - live} ended in the last 30 days` });
   emit('data', 'storms');
 }
 

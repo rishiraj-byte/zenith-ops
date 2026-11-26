@@ -131,8 +131,9 @@ let stormTab = 'map', windyOverlay = 'wind', newsQ = '';
 export function renderStormOps(force) {
   const box = $('#stormOps'); if (!box) return;
   const sel = S.sel?.kind === 'storm' ? S.data.storms.find((s) => s.id === S.sel.id) : null;
-  const list = [...S.data.storms].map((s) => ({ s, d: haversineKm(S.observer.lat, S.observer.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d);
-  const storm = sel || list[0]?.s || null;
+  const list = S.data.storms.filter((s) => !s.past).map((s) => ({ s, d: haversineKm(S.observer.lat, S.observer.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d);
+  const recent = S.data.storms.filter((s) => s.past).sort((a, b) => b.ended - a.ended);
+  const storm = sel || list[0]?.s || recent[0] || null;
   if (storm && storm.forecastGeo === undefined) loadStormGeometry(storm).then(() => renderStormOps());
   if (storm && S.storm.wxFor !== storm.id && !S.storm.wxBusy) { S.storm.wxBusy = true; loadConditions(storm).finally(() => (S.storm.wxBusy = false)); }
   const tabs = [['map', 'Map + Radar'], ['wind', 'Live Wind / Rain'], ['news', 'News'], ['info', 'Warnings · Mindmap · Links']];
@@ -143,11 +144,13 @@ export function renderStormOps(force) {
       <div class="seg"><button data-sov="radar" class="${S.overlays.radar ? 'on' : ''}">Live radar loop</button><button data-sov="viirs" class="${S.overlays.viirs ? 'on' : ''}">Daily satellite pass</button><button data-sbase class="${S.base === 'satellite' ? 'on' : ''}">Satellite base</button><button data-sflat>Show on flat map</button></div>
       <div class="hint">${S.storm.radar ? `Radar frame ${new Date((S.storm.radar.frames[S.storm.radarIdx]?.time || 0) * 1000).toLocaleTimeString()} · RainViewer (coverage varies by country)` : 'Radar: loading…'}</div>
       <div class="dh sm">ACTIVE CYCLONES WORLDWIDE · nearest first</div>
-      ${list.length ? list.map(({ s, d }) => `<button class="storm ${storm && s.id === storm.id ? 'on' : ''}" data-act="stormsel" data-id="${esc(s.id)}"><i style="background:${stormColor(s.windKts)}"></i><b data-act="stormsel" data-id="${esc(s.id)}">${esc(s.name)}</b><small data-act="stormsel" data-id="${esc(s.id)}">${s.windKts ? s.windKts + ' kt · ' : ''}${s.alert ? 'GDACS ' + esc(s.alert) + ' · ' : ''}${Math.round(d).toLocaleString()} km ${compass(bearingDeg(S.observer.lat, S.observer.lon, s.lat, s.lon))} · fix ${fmtAge(Date.now() - s.updated)} ago</small></button>`).join('') : '<div class="dim">No active tropical cyclones or severe storms in EONET / GDACS right now.</div>'}
+      ${list.length ? list.map(({ s, d }) => `<button class="storm ${storm && s.id === storm.id ? 'on' : ''}" data-act="stormsel" data-id="${esc(s.id)}"><i style="background:${stormColor(s.windKts)}"></i><b data-act="stormsel" data-id="${esc(s.id)}">${esc(s.name)}</b><small data-act="stormsel" data-id="${esc(s.id)}">${s.windKts ? s.windKts + ' kt · ' : ''}${s.alert ? 'GDACS ' + esc(s.alert) + ' · ' : ''}${Math.round(d).toLocaleString()} km ${compass(bearingDeg(S.observer.lat, S.observer.lon, s.lat, s.lon))} · fix ${fmtAge(Date.now() - s.updated)} ago</small></button>`).join('') : `<div class="dim">${stormEmptyText()}</div>`}
+      ${recent.length ? `<div class="dh sm">RECENT · ended in the last 30 days</div>${recent.map((s) => `<button class="storm past ${storm && s.id === storm.id ? 'on' : ''}" data-act="stormsel" data-id="${esc(s.id)}"><i></i><b data-act="stormsel" data-id="${esc(s.id)}">${esc(s.name)}</b><small data-act="stormsel" data-id="${esc(s.id)}">ended ${esc(fmtDay(s.ended))} (${fmtAge(Date.now() - s.ended)} ago)${s.gdacs?.peakKmh ? ` · peak ${Math.round(s.gdacs.peakKmh)} km/h` : ''}${s.alert ? ' · GDACS ' + esc(s.alert) : ''}</small></button>`).join('')}` : ''}
       ${storm ? `<div class="card2"><div class="ct">${esc(storm.name)}</div>
-        ${row('Position', fmtLatLon(storm.lat, storm.lon))}${row('Wind', storm.windKts ? `${storm.windKts} kt ≈ ${Math.round(storm.windKts * 1.852)} km/h` : '—')}
+        ${row('Status', storm.past ? `<span class="warn">ended ${esc(fmtDay(storm.ended))} · past storm, not live</span>` : 'active')}
+        ${row(storm.past ? 'Last position' : 'Position', fmtLatLon(storm.lat, storm.lon))}${row('Wind', storm.windKts ? `${storm.windKts} kt ≈ ${Math.round(storm.windKts * 1.852)} km/h` : storm.gdacs?.peakKmh ? `peak ${Math.round(storm.gdacs.peakKmh)} km/h (GDACS)` : '—')}
         ${row('From you', `${Math.round(haversineKm(S.observer.lat, S.observer.lon, storm.lat, storm.lon)).toLocaleString()} km ${compass(bearingDeg(S.observer.lat, S.observer.lon, storm.lat, storm.lon))}`)}
-        ${row('Landfall (computed)', lf?.none ? 'forecast stays over water' : lf ? `${fmtLatLon(lf.lat, lf.lon)} · ${esc(lf.near)}` : 'loading GDACS forecast…')}
+        ${storm.past ? '' : row('Landfall (computed)', lf?.none ? 'forecast stays over water' : lf ? `${fmtLatLon(lf.lat, lf.lon)} · ${esc(lf.near)}` : 'loading GDACS forecast…')}
         ${row('GDACS', esc(storm.gdacs?.severity || storm.alert || '—'))}</div>
         <div class="dh sm">LIVE CONDITIONS · Open-Meteo</div>${conditionsTable()}
         <div class="dh sm">YOUR NEXT 48 H · rain bars · gust line</div><canvas id="wxChart" class="chart"></canvas>` : ''}`;
@@ -195,6 +198,13 @@ export function bindStormOps(showIn) {
   });
 }
 const row = (k, v) => `<div class="r"><span>${esc(k)}</span><b>${v}</b></div>`;
+const fmtDay = (t) => (Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '?');
+function stormEmptyText() {
+  const st = S.status.storms;
+  if (!st || st.state === 'loading') return 'Loading GDACS + NASA EONET…';
+  if (st.state === 'error') return 'Storm feeds unreachable: ' + esc(st.msg || '');
+  return `No active tropical cyclones anywhere right now (GDACS + NASA EONET, checked ${new Date(st.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).`;
+}
 
 // ═══ SKY (Zenith "tonight") ══════════════════════════════════════════════
 export function renderSky() {

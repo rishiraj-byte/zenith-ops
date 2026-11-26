@@ -48,7 +48,7 @@ export async function loadGdacsMap() {
 export function placesFor(storm) {
   const out = [{ name: 'You', lat: S.observer.lat, lon: S.observer.lon }];
   if (storm) {
-    out.push({ name: 'Storm centre', lat: storm.lat, lon: storm.lon });
+    out.push({ name: storm.past ? 'Last storm position' : 'Storm centre', lat: storm.lat, lon: storm.lon });
     const near = CITIES.map((c) => ({ name: c.name, lat: c.lat ?? c.latitude, lon: c.lon ?? c.lng ?? c.longitude }))
       .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon))
       .map((c) => ({ ...c, d: haversineKm(storm.lat, storm.lon, c.lat, c.lon) }))

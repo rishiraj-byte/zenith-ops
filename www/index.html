@@ -121,6 +121,9 @@
   <div class="dh sm">Display</div>
   <label class="tg"><input type="checkbox" id="chkUtc"><span>Show times in UTC</span></label>
   <label class="tg"><input type="checkbox" id="chkLow"><span>Low-power mode (on by default on phones; sharper but slower when off)</span></label>
+  <div class="dh sm" id="dataCheckHead">Live data check <small>tests every feed on this device, now</small></div>
+  <div class="seg"><button id="btnCheck">Check live data</button><label class="tg"><input type="checkbox" id="chkAllLayers"><span>Also test layers that are off</span></label></div>
+  <div id="dataCheck"><div class="dim">Checks each tab's feeds: does it answer, how many items, how old the newest data is, and compares weather and aircraft with a second, independent source.</div></div>
   <div class="dh sm">Diagnostics <small>send these if something misbehaves</small></div>
   <pre id="diag" class="diag"></pre>
   <div class="seg"><button id="btnDiag">Copy diagnostics</button></div>

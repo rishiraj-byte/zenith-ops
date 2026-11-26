@@ -252,6 +252,9 @@ img.satimg { width: 100%; display: block; }
 .storm i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .storm small, #findList small { display: block; color: var(--stone); margin-top: 2px; }
 .storm.on { border-color: var(--amber); }
+.storm.past { opacity: .78; }
+.storm.past i { background: transparent; border: 1.5px solid #8a9bb0; }
+.storm.past.on { opacity: 1; }
 .mm ul { list-style: none; margin: 0; padding-left: 14px; border-left: 1px solid var(--rule-hi); }
 .mm > ul { border-left: 0; padding-left: 0; }
 .mm li { margin: 4px 0; font-size: 13px; }
@@ -434,3 +437,14 @@ pre.diag { white-space: pre-wrap; word-break: break-word; font: 11px/1.45 var(--
   #aiDock, #card:not([hidden]) ~ #aiDock { left: var(--rail); right: 0; bottom: calc(var(--bar) + env(safe-area-inset-bottom)); width: auto; height: 62vh; border-left: 0; border-right: 0; }
   .ai-setup-wrap { max-height: 50%; }
 }
+
+/* ── Live data check ───────────────────────────────────────────────────── */
+.dc-sum { font: 12px var(--mono); color: var(--sand); margin: 6px 0; }
+table.dc { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.dc th { text-align: left; font-weight: 500; color: var(--stone); font-size: 11.5px; padding: 3px 4px; border-bottom: 1px solid var(--rule-hi); }
+table.dc td { padding: 4px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.dc td:nth-child(3), table.dc td:nth-child(4) { white-space: nowrap; font: 11.5px var(--mono); color: var(--sand); }
+table.dc small { display: block; color: var(--stone); font-size: 11.5px; margin-top: 1px; }
+.dc-i { width: 16px; font: 700 12px var(--mono); text-align: center; }
+tr.ok .dc-i { color: var(--ok); } tr.warn .dc-i { color: var(--warn); } tr.fail .dc-i { color: var(--signal); } tr.info .dc-i { color: var(--stone); }
+tr.fail td b { color: var(--signal); }

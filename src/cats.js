@@ -35,7 +35,7 @@ const Z_COUNT = {
   drones: () => (S.data.drones || []).length,
   launches: () => (S.sky?.launches || []).length,
   fireballs: () => (S.sky?.fireballs || []).length,
-  storms: () => S.data.storms.length,
+  storms: () => S.data.storms.filter((x) => !x.past).length,
   planets: () => S.data.bodies.length,
   dso: () => (S.sky?.messier || []).length,
   meteors: () => (S.meteors?.active || []).length,

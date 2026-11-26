@@ -23,7 +23,7 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"; KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin
 export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH"
 command -v "$JAVAC" >/dev/null || { echo "javac not found (set JAVA_HOME to a JDK 17)"; exit 1; }
 
-VERSION_CODE="${VERSION_CODE:-8}"; VERSION_NAME="${VERSION_NAME:-5.1.0}"
+VERSION_CODE="${VERSION_CODE:-9}"; VERSION_NAME="${VERSION_NAME:-5.1.1}"
 echo "SDK build-tools: $BT"; echo "Platform:        $PLAT"; echo "JDK:             $("$JAVAC" -version 2>&1)"
 
 APP=app/src/main

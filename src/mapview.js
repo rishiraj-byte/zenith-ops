@@ -422,6 +422,7 @@ export class MapView {
     if (L.storms) {
       for (const s of S.data.storms) {
         const isSel = sel && sel.kind === 'storm' && sel.id === s.id;
+        ctx.save(); if (s.past && !isSel) ctx.globalAlpha = 0.4; // ended storms: dimmed, labelled, never pulsing
         if (s.forecastGeo && isSel) {
           for (const f of s.forecastGeo.features || []) {
             const gt = f.geometry?.type; if (!gt) continue;
@@ -439,10 +440,11 @@ export class MapView {
           }
           for (const t of s.track) { const p = P(t.lon, t.lat); if (inView(p)) { ctx.beginPath(); ctx.arc(p[0], p[1], isSel ? 3 : 2, 0, Math.PI * 2); ctx.fillStyle = stormColor(t.wind); ctx.fill(); } }
         }
-        const p = P(s.lon, s.lat); if (!inView(p)) continue;
-        drawCyclone(ctx, p[0], p[1], isSel ? 13 : 10, stormColor(s.windKts), performance.now());
+        const p = P(s.lon, s.lat); if (!inView(p)) { ctx.restore(); continue; }
+        drawCyclone(ctx, p[0], p[1], isSel ? 13 : 10, s.past ? '#8a9bb0' : stormColor(s.windKts), s.past ? 0 : performance.now());
+        ctx.restore();
         this.hits.push({ x: p[0], y: p[1], r: 10, kind: 'storm', id: s.id });
-        if (L.labels) labels.push({ p, text: shortStorm(s.name), color: '#ff8a80', pri: 3 });
+        if (L.labels) labels.push({ p, text: shortStorm(s.name) + (s.past ? ' (ended)' : ''), color: s.past ? '#9fb0c4' : '#ff8a80', pri: s.past ? 7 : 3 });
       }
     }
 

@@ -7,8 +7,8 @@ android {
         applicationId 'com.rj.zenithops'
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName '5.1.0'
+        versionCode 9
+        versionName '5.1.1'
     }
     buildTypes {
         release { minifyEnabled false }
