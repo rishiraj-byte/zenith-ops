@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "id": "Ori", "properties": {"rank": "1"}, "geometry": {"type": "MultiLineString", "coordinates": [[[88.7929, 7.4071], [81.2828, 6.3497], [78.6345, -8.2016], [86.9391, -9.6696], [88.7929, 7.4071]]]}}]}

@@ -1,0 +1,1 @@
+{"version": "2.0", "generated": 1795355892, "host": "https://tilecache.rainviewer.com", "radar": {"past": [{"time": 1795355292, "path": "/v2/radar/test1"}, {"time": 1795355892, "path": "/v2/radar/test2"}], "nowcast": []}}

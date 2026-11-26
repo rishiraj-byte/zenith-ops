@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zenith Ops - licences &amp; credits</title>
+<style>body{background:#000;color:#eee;font:14px/1.5 ui-monospace,monospace;max-width:760px;margin:auto;padding:16px}h1,h2{color:#ff3b30;font-size:15px;letter-spacing:.1em}a{color:#ff8a80}li{margin:4px 0}</style></head><body>
+<h1>ZENITH OPS — LICENCES &amp; CREDITS</h1>
+<p>Zenith Ops merges three apps: Zenith AR (sky AR), the Akvan cyclone tracker (StormLiveViewer) and GodsEye.</p>
+<h2>Code</h2><ul>
+<li><b>GodsEye</b> by Vrushank Patel — Apache License 2.0. Zenith Ops reuses GodsEye's feed endpoints and parsing logic (ADS-B, EONET, GDACS, USGS) and its bundled CelesTrak satellite snapshot; this code was rewritten and changed for Zenith Ops. <a href="licenses/GodsEye-Apache-2.0.txt">licence</a></li>
+<li><b>satellite.js</b> (SGP4/SDP4) — MIT. <a href="licenses/satellite.js-MIT.txt">licence</a></li>
+<li><b>d3-geo, d3-array</b> by Mike Bostock — ISC. <a href="licenses/d3-geo-ISC.txt">d3-geo</a> · <a href="licenses/d3-array-ISC.txt">d3-array</a></li>
+<li><b>topojson-client</b> by Mike Bostock — ISC. <a href="licenses/topojson-client-ISC.txt">licence</a></li>
+<li><b>hls.js</b> (camera streams) — Apache License 2.0. <a href="licenses/hls.js-Apache-2.0.txt">licence</a></li>
+<li>GodsEye's layer parsers (src/ge/) are GodsEye code extracted unchanged except: React/Cesium imports removed, fetch() routed through Zenith Ops' CORS-free network layer.</li>
+<li>Sun/Moon/planet positions: Paul Schlyter's published low-precision method.</li>
+<li>Galilean moons: J. Meeus, <i>Astronomical Algorithms</i> ch. 44 (low-accuracy method), constants as in the MIT-licensed Rust crate <b>astro</b> by Saurav Sachidanand; checked against Meeus Example 44.a.</li>
+<li>Drone Remote ID decoding: ASTM F3411 / ASD-STAN prEN 4709-002 message layout (Bluetooth LE service data, UUID 0xFFFA).</li>
+<li>Meteor Watch, CITY 3D renderer, Remote ID decoder: written for Zenith Ops.</li>
+<li>Meteor showers: IMO Meteor Shower Calendar 2026, Working List of Visual Meteor Showers (J. Rendtel, International Meteor Organization).</li></ul>
+<h2>Data (loaded live or cached)</h2><ul>
+<li>Satellite orbital elements: CelesTrak.</li>
+<li>Aircraft: adsb.lol (data ODbL), adsb.fi open data (non-commercial), OpenSky Network (worldwide snapshot; non-commercial use under the OpenSky terms of use).</li>
+<li>Weather fields and forecasts: <a href="https://open-meteo.com/">Open-Meteo.com</a>, CC BY 4.0.</li>
+<li>Events: GDELT Project (news), USGS, GDACS, NASA EONET, US National Weather Service.</li>
+<li>Novae, supernovae, comets: IAU Central Bureau for Astronomical Telegrams (CBAT) feeds and Transient Object Confirmation Page.</li>
+<li>Storms: NASA EONET; GDACS (European Commission JRC / UN OCHA).</li>
+<li>Earthquakes: USGS.</li>
+<li>News: GDELT Project.</li>
+<li>Stars &amp; constellations: d3-celestial data (Hipparcos-based), BSD-3-Clause, by Olaf Frohn.</li>
+<li>World map: world-atlas (Natural Earth, public domain).</li>
+<li>GodsEye layers: OurAirports, NASA EONET, GDACS, Wikidata, NGA World Port Index, AISStream, NOAA NDBC, Smithsonian GVP, NOAA SWPC, aviationweather.gov, NASA FIRMS, IRIS, Open-Meteo, NWS, ORNL ODIN, WRI Global Power Plant Database, Caltrans, Ontario 511, Alberta 511, TfL JamCams, worldcams.tv, OpenStreetMap, US NTAD, Wikipedia/Wikimedia Commons, Hacker News (Algolia).</li>
+<li>Zenith sky: Launch Library 2 (The Space Devs), JPL CNEOS (close approaches, fireballs), NOAA SWPC (Kp, OVATION aurora), adsbdb (routes, airframes), CelesTrak SATCAT, Wikipedia.</li>
+<li>CITY 3D: building and road data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), via the Overpass API (Private.coffee, FOSSGIS overpass-api.de and VK Maps instances). Road traffic in CITY 3D is a simulation.</li>
+<li>Area search: OpenStreetMap Nominatim (© OpenStreetMap contributors, ODbL; light use under its usage policy), Open-Meteo geocoding as fallback.</li>
+<li>Extra camera networks: Fintraffic Digitraffic weather cameras, Finland (CC BY 4.0); LTA traffic images via data.gov.sg, Singapore (Singapore Open Data Licence).</li>
+<li>Interface theme and icons: drawn for Zenith Ops; the left layer panel follows the layout of GodsEye's Data Layers panel.</li>
+<li>Optional keys: YouTube Data API (Google), The Guardian Open Platform, Firebase Realtime Database (your own project).</li>
+<li>Storm Ops: RainViewer (radar), NASA GIBS (VIIRS), Esri World Imagery (satellite base), Windy.com (embedded map), Open-Meteo (conditions), GDELT (news).</li></ul>
+<p>Each data provider has its own terms of use. Check them before selling the app.</p>
+</body></html>

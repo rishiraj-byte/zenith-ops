@@ -1,0 +1,2 @@
+country,country_long,name,gppd_idnr,capacity_mw,latitude,longitude,primary_fuel,other_fuel1,other_fuel2,other_fuel3,commissioning_year,owner,source,url
+IND,India,TEST Farakka,IND0001,2100.0,24.77,87.89,Coal,,,,1986.0,NTPC,CEA,http://example.org

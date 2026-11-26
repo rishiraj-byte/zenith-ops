@@ -1,0 +1,3 @@
+"id","ident","type","name","latitude_deg","longitude_deg","elevation_ft","continent","iso_country","iso_region","municipality","scheduled_service","gps_code","iata_code","local_code","home_link","wikipedia_link","keywords"
+1,"VECC","large_airport","TEST Netaji Subhash Chandra Bose Intl",22.6547,88.4467,16,"AS","IN","IN-WB","Kolkata","yes","VECC","CCU","","","https://en.wikipedia.org/wiki/Netaji_Subhas_Chandra_Bose_International_Airport",""
+2,"VIDP","large_airport","TEST Indira Gandhi Intl",28.5665,77.1031,777,"AS","IN","IN-DL","Delhi","yes","VIDP","DEL","","","",""

@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.rj.zenithops'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.rj.zenithops'
+        minSdk 24
+        targetSdk 34
+        versionCode 8
+        versionName '5.1.0'
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+// Copy the web app into the APK assets before every build.
+tasks.register('copyWeb', Copy) {
+    from "${rootDir}/../www"
+    into "${projectDir}/src/main/assets/www"
+    exclude '**/*.map'
+}
+preBuild.dependsOn copyWeb

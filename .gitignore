@@ -1,0 +1,16 @@
+# signing keys: never commit
+android/keys/
+*.jks
+*.keystore
+# build outputs
+dist/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+*.idsig
+www/app.js.map
+# local
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store

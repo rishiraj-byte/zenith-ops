@@ -1,0 +1,1 @@
+[{"icaoId": "KKCI", "seriesId": "1W", "hazard": "TURB", "airSigmetType": "AIRMET", "validTimeFrom": 1795352292, "validTimeTo": 1795363092, "altitudeLow1": 10000, "altitudeHi1": 30000, "severity": 2, "coords": [{"lat": 40, "lon": -100}, {"lat": 42, "lon": -96}, {"lat": 38, "lon": -94}, {"lat": 36, "lon": -99}]}]

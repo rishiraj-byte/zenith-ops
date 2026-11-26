@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#02060c">
+<title>Zenith Ops</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-shader="DEFAULT">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></symbol>
+    <symbol id="i-air" viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.3 1 1.3 2.4V9l7.2 4.1v1.8l-7.2-2.2v4.6l2.2 1.7v1.4L12 19.6l-3.5.8V19l2.2-1.7v-4.6L3.5 14.9v-1.8L10.7 9V4.9c0-1.4.5-2.4 1.3-2.4z"/></symbol>
+    <symbol id="i-space" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-28 12 12)"/><circle cx="12" cy="12" r="2.6"/><circle cx="19.4" cy="7.6" r="1.1"/></symbol>
+    <symbol id="i-sea" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.6"/><path d="M12 6.1V20M8.5 9.5h7M4.5 13.5c.3 4 3.5 6.6 7.5 6.6s7.2-2.6 7.5-6.6M4.5 13.5l-1.5 1.5M19.5 13.5l1.5 1.5"/></symbol>
+    <symbol id="i-earth" viewBox="0 0 24 24"><path d="M2 12.5h3.5l2-5.5 3 11 3-14 2.5 10 1.5-3.5H22"/></symbol>
+    <symbol id="i-mil" viewBox="0 0 24 24"><path d="M12 2.8l7.5 3v5.8c0 4.8-3.1 8-7.5 9.6-4.4-1.6-7.5-4.8-7.5-9.6V5.8z"/><path d="M12 8v7.5M8.3 11.7h7.4"/></symbol>
+    <symbol id="i-infra" viewBox="0 0 24 24"><path d="M10.3 3h3.4M12 3L7.5 21M12 3l4.5 18M7 8.5h10M5.5 13.5h13M9 13.5l6 7.5M15 13.5l-6 7.5"/></symbol>
+    <symbol id="i-sky" viewBox="0 0 24 24"><path d="M12 3.2l2.3 5.6 6 .5-4.6 3.9 1.4 5.9L12 15.9 6.9 19.1l1.4-5.9-4.6-3.9 6-.5z"/></symbol>
+    <symbol id="i-cams" viewBox="0 0 24 24"><path d="M3 8.2l11.5-3.3 2 6.2L5 14.4z M8.8 13.2l1.2 3.8M6.5 17.8h7M16.8 8.6l4.2-1.3v4.6l-3.3 1"/></symbol>
+    <symbol id="i-storm" viewBox="0 0 24 24"><path d="M14.5 12a2.5 2.5 0 1 1-2.5-2.5c3.6 0 6 2.3 6 5.3M9.5 12c-3.6 0-6-2.3-6-5.3M12 4.5c2.6-1.5 6.2-1 8 1.3M12 19.5c-2.6 1.5-6.2 1-8-1.3"/></symbol>
+    <symbol id="i-intel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/><circle cx="15.4" cy="9.6" r=".9"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.3 5.3a9.5 9.5 0 0 0 0 13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="1"/><path d="M7 10l3 2.2L7 14.4M12.5 15h4.5"/></symbol>
+    <symbol id="i-setup" viewBox="0 0 24 24"><path d="M4 7h9M17.5 7H20M4 17h3.5M11.5 17H20"/><circle cx="15.3" cy="7" r="2.2"/><circle cx="9.5" cy="17" r="2.2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.4a2.6 2.6 0 1 1 3.7 2.4c-.8.4-1.1.9-1.1 1.8M12 16.8v.2"/></symbol>
+    <symbol id="i-events" viewBox="0 0 24 24"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12z"/><path d="M12 7.8v5.4M12 16.2v.3"/></symbol>
+    <symbol id="i-wx" viewBox="0 0 24 24"><path d="M3 8.5h10.5a2.6 2.6 0 1 0-2.6-2.6M3 12.5h15.4a2.6 2.6 0 1 1-2.6 2.6M3 16.5h7.5"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><path d="M4 4.5h16v11H10.5L6 19.5v-4H4z"/><path d="M12 7.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  </defs>
+</svg>
+
+<header id="top">
+  <div class="brand" title="Zenith Ops"><svg class="mark" viewBox="0 0 24 24"><use href="#i-eye"/></svg><span>Zenith <b>Ops</b></span></div>
+  <nav id="tabs" aria-label="Views">
+    <button data-v="ar">AR sky</button>
+    <button data-v="flat">Flat map</button>
+    <button data-v="globe">Globe</button>
+    <button data-v="city" title="3D city: OpenStreetMap buildings, live aircraft, drones and cameras">City 3D</button>
+    <button id="btnSplit" title="Two views side by side">Split</button>
+    <button id="btnGod" class="god" title="God mode: globe, flat map and AR sky together, every layer on"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg>God mode</button>
+  </nav>
+  <form id="quick" autocomplete="off"><svg viewBox="0 0 24 24"><use href="#i-find"/></svg><input id="quickInput" placeholder="Search a place, flight, satellite, star…" aria-label="Search"></form>
+  <div id="utc" title="Coordinated Universal Time"></div>
+  <button id="btnAi" class="topbtn ai" title="Zadien: ask about what is on screen, or say where to go"><svg viewBox="0 0 24 24"><use href="#i-ai"/></svg><span>Zadien</span></button>
+  <button id="btnHelp" class="topbtn" data-panel="help" title="How to use Zenith Ops"><svg viewBox="0 0 24 24"><use href="#i-help"/></svg></button>
+</header>
+
+<nav id="rail" aria-label="Panels">
+  <button data-panel="find" id="btnFind" title="Search places and objects, scan an area"><svg><use href="#i-find"/></svg><span>Find</span></button>
+  <div class="rail-sep">Layers</div>
+  <button data-panel="cat:air" title="Air: aircraft, drones, airports, airspace"><svg><use href="#i-air"/></svg><span>Air</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cat:space" title="Space: satellites, launches, space weather"><svg><use href="#i-space"/></svg><span>Space</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cat:sea" title="Sea: ships, ports, ocean buoys"><svg><use href="#i-sea"/></svg><span>Sea</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cat:earth" title="Earth: quakes, volcanoes, fires, storms, weather"><svg><use href="#i-earth"/></svg><span>Earth</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cat:mil" title="Military: conflicts, activity, bases, no-go zones"><svg><use href="#i-mil"/></svg><span>Mil</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cat:infra" title="Infrastructure: power grid, CCTV, traffic cameras"><svg><use href="#i-infra"/></svg><span>Infra</span><i class="lamp"></i><em></em></button>
+  <button data-panel="sky" id="btnSky" title="Sky tonight: planets, meteors, aurora, launches"><svg><use href="#i-sky"/></svg><span>Sky</span><i class="lamp"></i><em></em></button>
+  <div class="rail-sep">Tools</div>
+  <button data-panel="events" id="btnEvents" title="Live events: conflicts, attacks, accidents, disasters, severe weather — ranked by severity"><svg><use href="#i-events"/></svg><span>Events</span><i class="lamp"></i><em></em></button>
+  <button data-panel="wx" id="btnWx" title="Weather: wind, pressure, clouds, rain, temperature — now and the next 72 hours"><svg><use href="#i-wx"/></svg><span>Weather</span><i class="lamp"></i><em></em></button>
+  <button data-panel="cams" id="btnCams" title="Camera wall: open the cameras in an area"><svg><use href="#i-cams"/></svg><span>Cams</span></button>
+  <button data-panel="storms" id="btnStorms" title="Storm Ops (cyclone tracker)"><svg><use href="#i-storm"/></svg><span>Storm</span></button>
+  <button data-panel="intel" id="btnIntel" title="Intel wire and brief"><svg><use href="#i-intel"/></svg><span>Intel</span></button>
+  <button data-panel="live" id="btnLive" title="Live TV, webcams, satellite views"><svg><use href="#i-live"/></svg><span>Live</span></button>
+  <button data-panel="layers" id="btnLayers" title="Setup: visual modes, map, AR, location, keys"><svg><use href="#i-setup"/></svg><span>Setup</span></button>
+</nav>
+
+<main id="panes">
+  <section class="pane" id="paneA"><div class="pane-head"><span class="pane-tag"></span><span class="pane-switch"></span><button class="pane-max" title="Make this the main view">⤢</button></div><div class="pane-body"></div><div class="hud"></div><div class="fx"></div></section>
+  <section class="pane" id="paneB" hidden><div class="pane-head"><span class="pane-tag"></span><span class="pane-switch"></span><button class="pane-max" title="Make this the main view">⤢</button></div><div class="pane-body"></div><div class="hud"></div><div class="fx"></div></section>
+  <section class="pane" id="paneC" hidden><div class="pane-head"><span class="pane-tag"></span><span class="pane-switch"></span><button class="pane-max" title="Make this the main view">⤢</button></div><div class="pane-body"></div><div class="hud"></div><div class="fx"></div></section>
+  <div id="arTools" hidden>
+    <span id="arModes" class="armodes" role="group" aria-label="AR view type"><button data-arm="camera" title="Normal view: what the phone camera sees, with the sky drawn over it">Normal</button><button data-arm="fisheye" title="Fisheye: the whole sky as one dome — zenith in the middle, horizon on the edge">Fisheye</button><button data-arm="pano" title="360°: every direction side by side">360°</button></span>
+    <button id="btnCam" title="Camera picture on or off (Normal view)">Camera</button>
+    <button id="btnTouch" title="Ignore the sensors and drag to look around">Drag mode</button>
+    <button id="btnMeteor" title="Meteor Watch (experimental): detects meteor streaks in the camera image">Meteor watch</button>
+  </div>
+</main>
+
+<aside id="card" hidden aria-live="polite"></aside>
+<div id="tip" hidden></div>
+
+<aside class="drawer" id="drawer-find">
+  <div class="dh">Find <button class="close" title="Close">✕</button></div>
+  <form id="areaForm" class="area-form" autocomplete="off"><input id="areaInput" placeholder="Place, region, country or lat, lon"><button>Go</button></form>
+  <div class="seg"><button data-area="view">Scan this map view</button><button data-area="me">Around me · 50 km</button></div>
+  <div id="areaResults"></div>
+  <div class="dh sm">Objects</div>
+  <input id="findInput" placeholder="ISS, Moon, Sirius, M31, AI101, Akvan, Etna…" autocomplete="off">
+  <div id="findList"></div>
+</aside>
+
+<aside class="drawer" id="drawer-cat">
+  <div class="dh"><span id="catTitle">Layers</span> <button class="close" title="Close">✕</button></div>
+  <div id="catBody"></div>
+</aside>
+
+<aside class="drawer" id="drawer-layers">
+  <div class="dh">Setup <button class="close" title="Close">✕</button></div>
+  <div class="dh sm">Visual mode <small>keys 1–6</small></div><div id="shaders" class="seg"></div>
+  <div class="dh sm">Map</div><div id="mapOpts"></div>
+  <label class="field">Go to city <input id="cityGo" list="cityList" placeholder="Tokyo, Kolkata…"><datalist id="cityList"></datalist></label>
+  <div class="dh sm">AR sky</div>
+  <div class="field">Sky loading region</div><div id="arRegion" class="seg"></div>
+  <label class="field">Stars <input id="starMag" type="range" min="1" max="6" step="0.5"><output></output></label>
+  <label class="field">Field of view <input id="fovV" type="range" min="20" max="100" step="1"><output></output></label>
+  <div class="field">Compass alignment <button id="btnAlignReset">Reset</button></div>
+  <div class="hint">To align: select the Moon, a planet or a bright star, centre it in the AR circle, then tap <b>Align compass</b> on its card.</div>
+  <div class="dh sm">Location</div>
+  <div id="locText" class="dim"></div>
+  <div class="loc"><input id="inLat" inputmode="decimal" placeholder="lat"><input id="inLon" inputmode="decimal" placeholder="lon"><button id="btnSetLoc">Set</button><button id="btnGps">Use GPS</button></div>
+  <div class="hint">Or long-press the flat map or globe to set your location.</div>
+  <div class="dh sm">Keys <small>optional, stored on this device</small></div>
+  <label class="field">AISStream key <input id="aisKey" placeholder="live ships (free at aisstream.io)" autocomplete="off"></label>
+  <div id="keyFields"></div>
+  <div class="dh sm">Display</div>
+  <label class="tg"><input type="checkbox" id="chkUtc"><span>Show times in UTC</span></label>
+  <label class="tg"><input type="checkbox" id="chkLow"><span>Low-power mode (on by default on phones; sharper but slower when off)</span></label>
+  <div class="dh sm">Diagnostics <small>send these if something misbehaves</small></div>
+  <pre id="diag" class="diag"></pre>
+  <div class="seg"><button id="btnDiag">Copy diagnostics</button></div>
+  <div class="dh sm">Storm track colours</div>
+  <div id="stormLegend" class="legend"></div>
+  <div class="dh sm">About</div>
+  <div class="hint">Zenith Ops merges Zenith AR, the Akvan cyclone tracker and GodsEye (by Vrushank Patel, Apache-2.0). See <a href="NOTICE.html" target="_blank">licences and credits</a>.</div>
+</aside>
+
+<aside class="drawer" id="drawer-sky">
+  <div class="dh">Sky tonight <button class="close" title="Close">✕</button></div>
+  <div id="skyLayers"></div>
+  <div id="skyPanel"></div>
+</aside>
+<aside class="drawer wide" id="drawer-cams">
+  <div class="dh">Camera wall <button class="close" title="Close">✕</button></div>
+  <div id="camsPanel"></div>
+</aside>
+<aside class="drawer wide" id="drawer-storms">
+  <div class="dh">Storm Ops <button class="close" title="Close">✕</button></div>
+  <div id="stormOps"></div>
+</aside>
+<aside class="drawer" id="drawer-events">
+  <div class="dh">Live events <button class="close" title="Close">✕</button></div>
+  <div id="eventsPanel"></div>
+</aside>
+<aside class="drawer" id="drawer-wx">
+  <div class="dh">Weather <button class="close" title="Close">✕</button></div>
+  <div id="wxPanel"></div>
+</aside>
+<aside class="drawer" id="drawer-intel">
+  <div class="dh">Intel <button class="close" title="Close">✕</button></div>
+  <div id="intelPanel"></div>
+</aside>
+<aside class="drawer wide" id="drawer-live">
+  <div class="dh">Live <button class="close" title="Close">✕</button></div>
+  <div id="livePanel"></div>
+</aside>
+<aside class="drawer" id="drawer-log">
+  <div class="dh">Event log <button class="close" title="Close">✕</button></div>
+  <div id="logPanel"></div>
+</aside>
+<aside class="drawer" id="drawer-help">
+  <div class="dh">How to use <button class="close" title="Close">✕</button></div>
+  <div class="help">
+    <h4>Views</h4>
+    <p><b>AR sky</b> points your phone at the sky. <b>Flat map</b> and <b>Globe</b> show the whole Earth. <b>City 3D</b> shows buildings around a place. <b>Split</b> shows two views. <b>God mode</b> shows globe, flat map and AR sky together and switches every layer on; press it again to go back.</p>
+    <p>Tap anything once and it is selected in every view at the same time. Its live details open on the right (on a phone: at the bottom).</p>
+    <h4>Moving around</h4>
+    <table class="keys">
+      <tr><td>Pan</td><td>drag with one finger or the mouse</td></tr>
+      <tr><td>Zoom</td><td>pinch, or the mouse wheel</td></tr>
+      <tr><td>Rotate the globe</td><td>drag it</td></tr>
+      <tr><td>City 3D</td><td>drag to orbit; shift-drag, right-drag or two fingers to pan (the next area loads when you pass the edge); wheel or pinch to zoom</td></tr>
+      <tr><td>AR on a PC</td><td>drag to look around, wheel to zoom</td></tr>
+      <tr><td>AR view type</td><td><b>Normal</b> (camera), <b>Fisheye</b> (whole sky as a dome) or <b>360°</b> (every direction side by side), from the AR tool bar</td></tr>
+      <tr><td>Hover (PC)</td><td>point at anything for a quick read-out; on an empty map spot you get the position and, with a weather field on, the wind, pressure, temperature and cloud there</td></tr>
+      <tr><td>Set your location</td><td>long-press the flat map or globe</td></tr>
+      <tr><td>Visual modes</td><td>keys 1–6 (normal, NVG, FLIR, CRT, God, surveillance)</td></tr>
+    </table>
+    <h4>Searching an area</h4>
+    <p>Open <b>Find</b>, type a city, region, country or "lat, lon" and press Go. Every map flies there and you get a list of everything inside that area: aircraft, ships, satellites overhead, quakes, fires, bases, cameras and more. Tap any row to select it. <b>Scan this map view</b> lists what is inside the part of the map you are looking at.</p>
+    <h4>Choosing what to see</h4>
+    <p>The tabs on the left (Air, Space, Sea, Earth, Mil, Infra, Sky) hold every layer. A lit lamp means at least one layer in that tab is on; the number is how many objects it shows. Each layer row tells you whether its feed is active, loading or offline.</p>
+    <h4>Events and weather</h4>
+    <p><b>Events</b> is one live board of conflicts, attacks, accidents, disasters, severe weather, earthquakes and cyclones, ranked 1–5. News places are guessed from the headline, so treat a news marker as "somewhere in that city or country". <b>Weather</b> draws wind (animated), pressure (isobars with highs and lows), clouds, rain or temperature over the maps; drag the time slider or press play to see the next 72 hours, and the list underneath shows the strongest weather coming to the area you are looking at.</p>
+    <h4>Zadien (assistant)</h4>
+    <p>Tap <b>Zadien</b> at the top right. Ask about what is on screen ("what's overhead?", "any cyclones near me?") or tell it where to go ("go to Tokyo", "show wind", "open events", "fisheye"). Plain commands run straight away, with no AI needed. For questions it uses a brain you choose under <b>Connections</b>: <b>Zadien</b> (your own assistant: enter its address and token) or a <b>local AI</b> (Ollama on this phone or PC, e.g. a Qwen model). <b>Auto</b> tries Zadien, then the local AI, then the built-in navigator. Only addresses on this device, your home network or Tailscale are accepted.</p>
+    <h4>Cameras</h4>
+    <p>Turn on <b>Infra → CCTV</b>, then open <b>Cams</b>. It shows the cameras in your last searched area, or around the centre of the map, as a live wall. Tap one to open it full size with its details.</p>
+    <h4>Phone only</h4>
+    <p>The AR compass view, Meteor Watch (back camera) and drone Remote ID (Bluetooth) need the Android app.</p>
+  </div>
+</aside>
+
+<section id="aiDock" hidden aria-label="Zadien assistant">
+  <div class="ai-head"><svg viewBox="0 0 24 24"><use href="#i-ai"/></svg><b>Zadien</b><span id="aiBrain"></span><button class="ai-min" title="Minimise" aria-label="Minimise">▁</button><button class="ai-x" title="Close" aria-label="Close">✕</button></div>
+  <div id="aiPanel"></div>
+</section>
+<footer id="bar"><span id="clock"></span><span id="status"></span><button id="btnLog" class="barbtn" data-panel="log" title="Event log"><svg viewBox="0 0 24 24"><use href="#i-log"/></svg>Log</button></footer>
+<div id="toast" role="status"></div>
+
+<script src="lib/d3-array.min.js"></script>
+<script src="lib/d3-geo.min.js"></script>
+<script src="lib/topojson-client.min.js"></script>
+<script src="lib/satellite.min.js"></script>
+<script src="lib/hls.light.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
