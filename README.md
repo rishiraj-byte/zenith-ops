@@ -134,12 +134,12 @@ npx esbuild src/main.js --bundle --minify --format=iife --target=es2019 --source
 Guardian Open Platform (news), Firebase RTDB (shared cache).
 
 ## Tests
-253 automated checks:
+256 automated checks:
 - `node tests/node_test.mjs`: 43 unit checks, including Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
   phases against published times, OpenSky parsing, weather sampling, the local-AI address guard, navigator command parsing, storm-name matching and the GDACS cyclone query.
-- `python3 -I tests/browser_test.py` … `browser_test8.py`: 210 end-to-end checks in headless Chromium through the real PC
+- `python3 -I tests/browser_test.py` … `browser_test9.py`: 213 end-to-end checks in headless Chromium through the real PC
   launcher, with every feed mocked in its service's real format. They cover every layer, the views, Storm Ops, weather,
-  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones and the live data check.
+  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones, the live data check, and god mode with every layer on.
 
 ## Data sources
 ADS-B: [adsb.lol](https://api.adsb.lol), [adsb.fi](https://opendata.adsb.fi), [OpenSky Network](https://opensky-network.org) ·

@@ -30,6 +30,20 @@ const d3 = () => window.d3;
 export const STORM_COLORS = [[0, '#5aa9ff'], [34, '#3ddc84'], [64, '#ffd23f'], [83, '#ff9f1a'], [96, '#ff5d3a'], [113, '#ff2d55'], [137, '#d63cff']];
 export const stormColor = (kts) => { let c = '#9aa4b2'; if (!Number.isFinite(kts)) return c; for (const [k, col] of STORM_COLORS) if (kts >= k) c = col; return c; };
 
+// d3 draws on the sphere and wants clockwise rings: a counter-clockwise ring (the GeoJSON standard order) means
+// "everything EXCEPT this shape". Feeds don't agree on
+// winding, so one such polygon tints the whole globe/map, and with many layers on (god mode) the tints stack into
+// solid colour. Reverse any ring that covers more than a hemisphere.
+function fixWinding(geom) {
+  if (!geom) return geom;
+  const g = d3(), fixPoly = (rings) => rings.map((r) => (g.geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? r.slice().reverse() : r));
+  if (geom.type === 'Polygon') return { ...geom, coordinates: fixPoly(geom.coordinates) };
+  if (geom.type === 'MultiPolygon') return { ...geom, coordinates: geom.coordinates.map(fixPoly) };
+  if (geom.type === 'GeometryCollection') return { ...geom, geometries: geom.geometries.map(fixWinding) };
+  return geom;
+}
+export { fixWinding };
+
 export class MapView {
   constructor(host, mode) {
     this.mode = mode; // 'globe' | 'flat'
@@ -259,7 +273,8 @@ export class MapView {
       for (let ix = 0; ix < items.length; ix += step) {
         const it = items[ix];
         if (it.poly && this.fast) { /* skip shapes while moving */ } else if (it.poly) {
-          ctx.beginPath(); path({ type: 'Polygon', coordinates: [it.poly.concat([it.poly[0]])] });
+          it._geo = it._geo || fixWinding({ type: 'Polygon', coordinates: [it.poly.concat([it.poly[0]])] });
+          ctx.beginPath(); path(it._geo);
           ctx.globalAlpha = 0.12; ctx.fillStyle = it.color || col0; ctx.fill(); ctx.globalAlpha = 1;
           ctx.strokeStyle = it.color || col0; ctx.lineWidth = 1; ctx.stroke();
         } else if (it.circleKm && !this.fast) {
@@ -387,7 +402,8 @@ export class MapView {
       for (const f of S.storm.gdacsMap.features || []) {
         const gt = f.geometry?.type; if (!gt || gt === 'Point') continue;
         const col = { Red: '#ff4d4f', Orange: '#ff9f1a', Green: '#3ddc84' }[f.properties?.alertlevel] || '#aaa';
-        ctx.beginPath(); path(f.geometry); ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+        f._geo = f._geo || fixWinding(f.geometry);
+        ctx.beginPath(); path(f._geo); ctx.strokeStyle = col; ctx.lineWidth = 1.2;
         if (gt.includes('Polygon')) { ctx.globalAlpha = 0.08; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; }
         ctx.stroke();
       }
@@ -426,7 +442,8 @@ export class MapView {
         if (s.forecastGeo && isSel) {
           for (const f of s.forecastGeo.features || []) {
             const gt = f.geometry?.type; if (!gt) continue;
-            ctx.beginPath(); path(f.geometry);
+            f._geo = f._geo || fixWinding(f.geometry);
+            ctx.beginPath(); path(f._geo);
             if (gt.includes('Polygon')) { ctx.fillStyle = 'rgba(255,59,48,0.10)'; ctx.fill(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,59,48,0.7)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
             else if (gt.includes('Line')) { ctx.setLineDash([6, 4]); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
             else { ctx.fillStyle = '#ff6b6b'; ctx.fill(); }
