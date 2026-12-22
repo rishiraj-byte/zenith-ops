@@ -30,6 +30,7 @@ ALLOWED_HOSTS = {
     'opendata.adsb.fi',  # v4.1: third ADS-B provider
     'overpass.private.coffee', 'maps.mail.ru',  # v5: CITY 3D Overpass mirrors (OSM wiki list)
     'tamkin3.eps.harvard.edu', 'www.cbat.eps.harvard.edu',  # v5: IAU CBAT nova / supernova reports
+    'www.youtube.com', 'tiles.openfreemap.org', 'photon.komoot.io',  # v5.3: YouTube @handle → channel, vector tiles, search
 }
 MAX_BYTES = 40 * 1024 * 1024
 AI_MAX = 4 * 1024 * 1024  # assistant replies / requests
@@ -61,7 +62,10 @@ def local_ai_host(host):
     except OSError:
         return False
     return bool(addrs) and all(_private_ip(a.split('%')[0]) for a in addrs)
-VERSION = '5.1.2'
+VERSION = '5.3.1'
+MEDIA_TOKEN = __import__('secrets').token_urlsafe(18)  # per run: only the app page knows it, so other sites can't use /media
+MEDIA_TYPES = ('application/vnd.apple.mpegurl', 'application/x-mpegurl', 'audio/mpegurl', 'audio/x-mpegurl', 'video/', 'audio/', 'image/', 'application/octet-stream', 'binary/octet-stream', 'text/plain')
+MEDIA_MAX = 25 * 1024 * 1024
 UA = f'ZenithOps/{VERSION} (+desktop launcher; personal use)'
 
 
@@ -88,6 +92,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path.startswith('/proxy?'):
             return self.proxy()
+        if self.path.startswith('/media?'):
+            return self.media()
         if self.path in ('/', '/index.html'):
             return self.index()
         return super().do_GET()
@@ -167,7 +173,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def index(self):
         with open(os.path.join(WWW, 'index.html'), 'rb') as f:
-            html = f.read().replace(b'<script src="lib/d3-array.min.js">', b'<script>window.ZOPS_PC=true</script>\n<script src="lib/d3-array.min.js">', 1)
+            html = f.read().replace(b'<script src="lib/d3-array.min.js">', (f'<script>window.ZOPS_PC=true;window.ZOPS_MEDIA="{MEDIA_TOKEN}"</script>\n<script src="lib/d3-array.min.js">').encode(), 1)
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(html)))
@@ -196,6 +202,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except urllib.error.HTTPError as e:
             self.send_error(e.code, str(e.reason))
         except Exception as e:  # network down, timeout, DNS...
+            try:
+                self.send_error(502, type(e).__name__)
+            except OSError:
+                pass
+
+
+    def media(self):
+        """Live-camera streams whose servers send no CORS header: playlists, video segments and images only, from
+        public addresses, for the app page (per-run token). Used by the player only after a direct load failed."""
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        url, tok = (q.get('u') or [''])[0], (q.get('t') or [''])[0]
+        parts = urllib.parse.urlsplit(url)
+        if tok != MEDIA_TOKEN or parts.scheme not in ('http', 'https') or not parts.hostname:
+            self.send_error(403, 'not allowed')
+            return
+        try:
+            addrs = {ai[4][0] for ai in socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == 'https' else 80))}
+        except OSError:
+            self.send_error(502, 'DNS failed')
+            return
+        if not addrs or any(_private_ip(a.split('%')[0]) for a in addrs):
+            self.send_error(403, 'private addresses are not proxied')
+            return
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': '*/*'})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                ctype = (r.headers.get('Content-Type') or 'application/octet-stream').lower()
+                body = r.read(MEDIA_MAX + 1)
+                is_m3u8 = body[:7] == b'#EXTM3U'
+                if len(body) > MEDIA_MAX or not (is_m3u8 or ctype.startswith(MEDIA_TYPES)):
+                    self.send_error(415, 'not a media file')
+                    return
+                self.send_response(r.status)
+                self.send_header('Content-Type', 'application/vnd.apple.mpegurl' if is_m3u8 else ctype)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        except urllib.error.HTTPError as e:
+            self.send_error(e.code, str(e.reason))
+        except Exception as e:
             try:
                 self.send_error(502, type(e).__name__)
             except OSError:

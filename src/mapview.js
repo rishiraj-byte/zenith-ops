@@ -9,21 +9,12 @@ import { TILE, radarTileUrl } from './storm.js';
 import { drawAircraftIcon } from './planes.js';
 import { drawWx, WindLayer, loadWxGrid } from './wx.js';
 import { SEV_COL } from './events.js';
+import { baseOn, drawTileMesh, zoomFor } from './basemap.js';
+import { openPlace } from './places.js';
+import { myCamFeeds } from './live.js';
+export const KMAX = { globe: 30000, flat: 60000 }; // deep enough for street level (tile zoom ~18)
 
-// ── Raster tiles (Web Mercator XYZ) for the flat map: satellite base, radar loop, VIIRS daily pass ──
-const tileCache = new Map();
-function tileImg(url) {
-  let t = tileCache.get(url);
-  if (!t) {
-    t = { img: new Image(), ok: false };
-    t.img.onload = () => { t.ok = true; window.dispatchEvent(new Event('zops:tile')); };
-    t.img.onerror = () => { t.bad = true; };
-    t.img.src = url;
-    tileCache.set(url, t);
-    if (tileCache.size > 600) tileCache.delete(tileCache.keys().next().value);
-  }
-  return t;
-}
+// raster tiles: one shared cache (basemap.js) for base maps, radar and VIIRS
 const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (clamp(lat, -85.05, 85.05) * D2R) / 2));
 
 const d3 = () => window.d3;
@@ -55,7 +46,7 @@ export class MapView {
     this.k = 1;
     this.rot = [-S.observer.lon, -S.observer.lat * 0.6];
     this.cLon = S.observer.lon; this.cLat = 0;
-    this.dirty = true; this.last = 0; this.hits = []; this.drawMs = 8; this.lastInput = 0; this.fast = false;
+    this.dirty = true; this.last = 0; this.hits = []; this.drawMs = 8; this.fullMs = 8; this.lightMs = 4; this.lightRun = false; this.lastInput = 0; this.fast = false;
     this.tracking = false;
     this.anim = null;
     this.trackCache = null;
@@ -78,32 +69,6 @@ export class MapView {
   }
 
   destroy() { this.offs.forEach((f) => f()); window.removeEventListener('zops:tile', this.onTile); this.ro?.disconnect(); this.wind?.destroy(); this.canvas.remove(); if (S.wxOwner === this) S.wxOwner = null; }
-
-  // Draw XYZ tiles for the visible area (flat Mercator only). maxZ = deepest native zoom of the source.
-  drawTiles(ctx, tpl, maxZ, alpha = 1) {
-    if (this.mode !== 'flat' || S.flatProj !== 'mercator' || !tpl) return 0;
-    const s = this.s, worldW = 2 * Math.PI * s;
-    const z = clamp(Math.round(Math.log2(worldW / 256)), 0, maxZ), n = 2 ** z, T = worldW / n;
-    const y0i = clamp(Math.floor((1 - (this.ty - 0) / s / Math.PI) * n / 2), 0, n - 1);
-    const y1i = clamp(Math.floor((1 - (this.ty - this.h) / s / Math.PI) * n / 2), 0, n - 1);
-    const lonL = this.cLon + ((0 - this.w / 2) / s) * R2D;
-    const xStart = Math.floor(((lonL + 180) / 360) * n) - 1, cols = Math.ceil(this.w / T) + 3;
-    let drawn = 0;
-    ctx.save(); ctx.globalAlpha = alpha;
-    for (let yi = y0i; yi <= y1i; yi++) {
-      const py = this.ty - Math.PI * (1 - (2 * yi) / n) * s;
-      for (let c = 0; c < cols; c++) {
-        const xi = xStart + c, xw = ((xi % n) + n) % n;
-        const lonW = (xi / n) * 360 - 180;
-        const px = this.w / 2 + (lonW - this.cLon) * D2R * s;
-        if (px > this.w || px + T < 0) continue;
-        const t = tileImg(tpl.replace('{z}', z).replace('{x}', xw).replace('{y}', yi));
-        if (t.ok) { ctx.drawImage(t.img, px, py, T + 0.5, T + 0.5); drawn++; }
-      }
-    }
-    ctx.restore();
-    return drawn;
-  }
 
   resize() {
     const r = this.host.getBoundingClientRect();
@@ -156,12 +121,12 @@ export class MapView {
     let k;
     if (this.mode === 'globe') {
       const ang = Math.max(dLat, dLon * Math.cos(lat * D2R)) * D2R;
-      k = clamp(1.9 / Math.max(ang, 0.001), 0.9, 60);
+      k = clamp(1.9 / Math.max(ang, 0.0005), 0.9, 4000);
     } else {
       const kx = (0.9 * 2 * Math.PI) / (dLon * D2R);
       const my = (p) => Math.log(Math.tan(Math.PI / 4 + clamp(p, -85, 85) * D2R / 2));
       const ky = S.flatProj === 'mercator' ? (0.9 * this.h * 2 * Math.PI) / (this.w * Math.max(1e-4, my(b.n) - my(b.s))) : (0.9 * this.h * 2 * Math.PI) / (this.w * dLat * D2R);
-      k = clamp(Math.min(kx, ky), 1, 120);
+      k = clamp(Math.min(kx, ky), 1, 8000);
     }
     this.centerOn(lat, lon, k);
   }
@@ -170,7 +135,7 @@ export class MapView {
   viewBounds() {
     const wrap = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
     if (this.mode === 'globe') {
-      const s = (Math.min(this.w, this.h) / 2) * 0.92 * this.k, r = Math.min(89, Math.asin(Math.min(1, Math.min(this.w, this.h) / 2 / s)) * R2D);
+      const s = (Math.min(this.w, this.h) / 2) * 0.92 * this.k, r = Math.min(89, Math.asin(Math.min(1, Math.hypot(this.w, this.h) / 2 / s)) * R2D); // circle around the whole screen
       const lat = -this.rot[1], lon = wrap(-this.rot[0]), dLon = Math.min(180, r / Math.max(0.05, Math.cos(lat * D2R)));
       return { s: Math.max(-90, lat - r), n: Math.min(90, lat + r), w: lon - dLon, e: lon + dLon };
     }
@@ -182,8 +147,10 @@ export class MapView {
 
   focusSelected() {
     const f = S.focus, e = f && findEntity(f.kind, f.id);
-    if (e && Number.isFinite(e.lat)) this.centerOn(e.lat, e.lon);
+    if (e && Number.isFinite(e.lat)) this.centerOn(e.lat, e.lon, e.kind === 'place' ? Math.max(this.k, this.kForZoom(16)) : undefined);
   }
+  // the zoom factor k at which base-map tiles of zoom z are shown at their native size
+  kForZoom(z) { const px = 256 * 2 ** z / (2 * Math.PI); return this.mode === 'globe' ? px / (Math.min(this.w, this.h) / 2 * 0.92) : px * 2 * Math.PI / this.w; }
 
   bind() {
     const c = this.canvas;
@@ -242,7 +209,7 @@ export class MapView {
   }
 
   setZoom(k) {
-    this.k = this.mode === 'globe' ? clamp(k, 0.6, 60) : clamp(k, 1, 120);
+    this.k = this.mode === 'globe' ? clamp(k, 0.6, KMAX.globe) : clamp(k, 1, KMAX.flat);
     this.dirty = true;
   }
 
@@ -252,14 +219,17 @@ export class MapView {
       const d = Math.hypot(h.x - x, h.y - y) - (h.r || 0);
       if (d < bd) { bd = d; best = h; }
     }
-    if (best) select(best.kind, best.id); else select(null);
+    if (best) { select(best.kind, best.id); return; }
+    if (S.sel) { select(null); return; } // first tap on empty map clears the selection, the next one asks "what is here?"
+    const ll = this.projection().invert([x, y]);
+    if (ll && Number.isFinite(ll[0]) && (this.mode !== 'globe' || this.visible(ll[0], ll[1]))) openPlace(ll[1], norm180(ll[0]));
   }
 
   longPress(x, y) {
     const ll = this.projection().invert([x, y]);
     if (!ll || !Number.isFinite(ll[0])) return;
     if (this.mode === 'globe' && !this.visible(ll[0], ll[1])) return;
-    window.dispatchEvent(new CustomEvent('zops:setlocation', { detail: { lat: ll[1], lon: ll[0] } }));
+    openPlace(ll[1], norm180(ll[0])); // the place card has “Set as my location” (5.3.1: no more accidental moves)
   }
 
   drawGeLayers(ctx, path, P, inView, labels) {
@@ -305,7 +275,7 @@ export class MapView {
       const lerp = (u, v) => u + (v - u) * e;
       if (this.mode === 'globe') this.rot = [lerp(a.from[0], a.to[0]), lerp(a.from[1], a.to[1])];
       else { this.cLon = norm180(lerp(a.from[0], a.to[0])); this.cLat = lerp(a.from[1], a.to[1]); }
-      this.k = lerp(a.k0, a.k1);
+      this.k = Math.exp(lerp(Math.log(a.k0), Math.log(a.k1))); // zoom moves evenly over many levels
       if (t >= 1) { this.anim = null; this.tracking = true; }
       this.dirty = true;
     }
@@ -316,13 +286,18 @@ export class MapView {
       }
     }
     // Budget: a redraw may use at most ~1/3 of the time (~2/3 while you drag), so a slow phone stays responsive.
-    const busy = now - this.lastInput < 250 || !!this.anim, gap = now - this.last, cost = this.drawMs;
+    // Light vs full frames are decided once per drag (not per frame), so the picture never alternates between the two.
+    const busy = now - this.lastInput < 250 || !!this.anim, gap = now - this.last;
+    if (!busy) this.lightRun = false;
     if (this.fast && !busy) this.dirty = true;                       // finish with a full-detail frame
+    const cost = this.lightRun ? this.lightMs : this.fullMs;
     const due = this.dirty ? gap >= (busy ? Math.max(16, cost * 1.5) : Math.max(33, cost * 3)) : gap >= Math.max(1000, cost * 8);
     if (!due) return;
-    this.fast = busy && cost > 18;                                   // lighter frames while dragging on slow devices
+    if (busy && !this.lightRun && this.fullMs > 18) this.lightRun = true;
+    this.fast = busy && !!this.lightRun;                             // lighter frames while dragging on slow devices
     const t0 = performance.now(); this.draw(); const dt = performance.now() - t0;
-    this.drawMs = this.drawMs * 0.7 + dt * 0.3; this.dirty = false; this.last = now;
+    if (this.fast) this.lightMs = this.lightMs * 0.7 + dt * 0.3; else this.fullMs = this.fullMs * 0.7 + dt * 0.3;
+    this.drawMs = this.fullMs; this.dirty = false; this.last = now;
   }
 
   // weather: animate wind particles; reload the forecast grid when the view leaves it (or zooms well inside it)
@@ -337,6 +312,22 @@ export class MapView {
     if ((!G || !inside || tooCoarse) && now - (S.wx.reqT || 0) > 45000) { S.wx.reqT = now; loadWxGrid(b); }
   }
 
+  // street / satellite / dark … tiles on this projection (globe: tiles cut into cells and bent onto the sphere)
+  drawBase(ctx, proj, B) {
+    this.baseDrawn = this.drawLayerTiles(ctx, proj, B.tile, B.max, 1);
+    if (B.labels) this.drawLayerTiles(ctx, proj, B.labels, B.max, 0.95);
+  }
+  drawLayerTiles(ctx, proj, tileFn, maxZ, alpha) {
+    const globe = this.mode === 'globe', s = proj.scale(), z = zoomFor(2 * Math.PI * s, maxZ);
+    const merc = !globe && S.flatProj === 'mercator';
+    const n = merc ? 1 : globe ? clamp(Math.ceil(360 / 2 ** z / (this.fast ? 9 : 4.5)), 1, 16) : (z < 6 ? (this.fast ? 2 : 4) : 1);
+    const vb = this.viewBounds(), bounds = { s: Math.max(-85.05, vb.s), n: Math.min(85.05, vb.n), w: vb.w, e: vb.e < vb.w ? vb.e + 360 : vb.e };
+    if (globe && bounds.e - bounds.w >= 179) { bounds.w = -180; bounds.e = 180; }
+    const project = globe ? (lon, lat) => (this.visible(lon, lat) ? proj([lon, lat]) : null) : (lon, lat) => proj([lon, lat]);
+    this.baseZ = z;
+    return drawTileMesh(ctx, project, { z, bounds, tileFn, n, alpha, dpr: this.dpr, maxTiles: this.fast ? 40 : 72, maxJump: globe ? Infinity : this.w * 0.6 });
+  }
+
   draw() {
     const g = d3(), ctx = this.ctx, w = this.w, h = this.h, dpr = this.dpr, L = S.layers;
     const proj = this.projection();
@@ -347,30 +338,31 @@ export class MapView {
     ctx.fillStyle = '#03070d';
     ctx.fillRect(0, 0, w, h);
 
-    // ocean / sphere
+    // ocean / sphere (with a base map: the map's own sea colour, so the polar caps the tiles can't reach match it)
+    const B = baseOn(), sea = B?.sea || '#071a30';
     ctx.beginPath(); path({ type: 'Sphere' });
     if (this.mode === 'globe') {
       const r = proj.scale();
       // ocean: solid colour (land is always lighter, so the globe keeps its colours as it turns); rim glow without canvas shadows
-      ctx.fillStyle = '#071a30'; ctx.fill();
+      ctx.fillStyle = sea; ctx.fill();
       ctx.beginPath(); ctx.arc(w / 2, h / 2, r + 3, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(0,170,255,0.14)'; ctx.lineWidth = 6; ctx.stroke();
       ctx.beginPath(); ctx.arc(w / 2, h / 2, r + 0.5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(60,190,255,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
-    } else { ctx.fillStyle = '#071a30'; ctx.fill(); }
+    } else { ctx.fillStyle = sea; ctx.fill(); }
+    if (B?.south) { ctx.beginPath(); path(g.geoCircle().center([0, -90]).radius(4.96)()); ctx.fillStyle = B.south; ctx.fill(); } // Antarctic cap below 85.05°S (tiles stop there)
 
-    // graticule
-    ctx.beginPath(); path(g.geoGraticule10()); ctx.strokeStyle = 'rgba(0,170,255,0.10)'; ctx.lineWidth = 0.7; ctx.stroke();
+    // graticule (only without a base map: it would show through the polar caps)
+    if (!B) { ctx.beginPath(); path(g.geoGraticule10()); ctx.strokeStyle = 'rgba(0,170,255,0.10)'; ctx.lineWidth = 0.7; ctx.stroke(); }
 
     const world = S.data.world;
-    const sat = this.mode === 'flat' && S.flatProj === 'mercator' && S.base === 'satellite';
-    if (sat) { this.drawTiles(ctx, TILE.esri, 19); }
-    if (world && !sat) {
+    if (B) this.drawBase(ctx, proj, B);
+    if (world && !B) {
       ctx.beginPath(); path(world.land); ctx.fillStyle = '#1c3850'; ctx.fill();
       ctx.strokeStyle = 'rgba(95,205,255,0.6)'; ctx.lineWidth = 0.7; ctx.stroke();
       if (L.borders) { ctx.beginPath(); path(world.borders); ctx.strokeStyle = 'rgba(95,205,255,0.24)'; ctx.lineWidth = 0.5; ctx.stroke(); }
     }
-    if (sat) { this.drawTiles(ctx, TILE.esriRef, 19, 0.9); }
-    if (S.overlays.viirs) this.drawTiles(ctx, TILE.viirs(S.viirsDate || new Date().toISOString().slice(0, 10)), 9, 0.85);
-    if (S.overlays.radar) this.drawTiles(ctx, radarTileUrl(), 7, 0.7);
+    const tpl = (t) => (z, x, y) => t.replace('{z}', z).replace('{x}', x).replace('{y}', y); // overlays now draw on the globe too
+    if (S.overlays.viirs) this.drawLayerTiles(ctx, proj, tpl(TILE.viirs(S.viirsDate || new Date().toISOString().slice(0, 10))), 9, 0.85);
+    if (S.overlays.radar) { const r = radarTileUrl(); if (r) this.drawLayerTiles(ctx, proj, tpl(r), 7, 0.7); }
 
     // day / night
     if (L.night) {
@@ -422,6 +414,28 @@ export class MapView {
     }
 
     // quakes
+    // your own camera links with a location (always shown; green)
+    for (const f of myCamFeeds()) {
+      if (!Number.isFinite(f.lat)) continue; const p = P(f.lng, f.lat); if (!inView(p)) continue;
+      ctx.fillStyle = '#34d399'; ctx.fillRect(p[0] - 5, p[1] - 3.5, 8, 7); ctx.beginPath(); ctx.moveTo(p[0] + 3, p[1]); ctx.lineTo(p[0] + 7, p[1] - 3.5); ctx.lineTo(p[0] + 7, p[1] + 3.5); ctx.closePath(); ctx.fill();
+      this.hits.push({ x: p[0], y: p[1], r: 8, kind: 'mycam', id: f.id });
+      if (L.labels && this.k > 20) labels.push({ p, text: String(f.name).slice(0, 22), color: '#34d399', pri: 1 });
+    }
+    // places: the tapped point (red pin) and nearby results (numbered amber pins) — tap one for its card
+    for (const pl of [...(S.data.nearby?.items || []), ...(S.data.places || [])]) {
+      const p = P(pl.lon, pl.lat); if (!inView(p)) continue;
+      const isSel = sel && sel.kind === 'place' && sel.id === pl.id;
+      if (pl.near) {
+        ctx.beginPath(); ctx.arc(p[0], p[1] - 10, isSel ? 10 : 8.5, 0, Math.PI * 2); ctx.moveTo(p[0] - 4.5, p[1] - 4); ctx.lineTo(p[0], p[1]); ctx.lineTo(p[0] + 4.5, p[1] - 4);
+        ctx.fillStyle = isSel ? '#ffd27a' : '#ffb020'; ctx.fill(); ctx.fillStyle = '#02060b'; ctx.font = 'bold 9.5px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(String(pl.n || ''), p[0], p[1] - 6.8); ctx.textAlign = 'left';
+        if (L.labels && (this.baseZ || 0) >= 14) labels.push({ p, text: String(pl.name).slice(0, 26), color: '#ffcf70', pri: 2 });
+      } else {
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] - 7, p[1] - 14); ctx.arc(p[0], p[1] - 17, 7.5, Math.PI * 0.8, Math.PI * 2.2); ctx.closePath(); ctx.fillStyle = '#ff3b30'; ctx.fill();
+        ctx.beginPath(); ctx.arc(p[0], p[1] - 17, 3, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+      }
+      this.hits.push({ x: p[0], y: p[1] - 10, r: 9, kind: 'place', id: pl.id });
+    }
+
     if (L.quakes) {
       for (const q of S.data.quakes) {
         const p = P(q.lon, q.lat); if (!inView(p)) continue;
@@ -588,7 +602,9 @@ export class MapView {
     // scale bar / footer
     ctx.fillStyle = 'rgba(140,210,255,0.6)'; ctx.font = '10px ui-monospace, monospace';
     const kmPerPx = this.mode === 'globe' ? EARTH_R / proj.scale() : (2 * Math.PI * EARTH_R) / (2 * Math.PI * proj.scale());
-    ctx.fillText(`${this.mode === 'globe' ? 'GLOBE' : 'FLAT'} · ×${this.k.toFixed(1)} · ~${Math.round(kmPerPx * 100)} km / 100 px${this.mode === 'flat' ? ' (at equator)' : ''}`, 8, h - 8);
+    const d100 = kmPerPx * 100, dTxt = d100 >= 10 ? Math.round(d100).toLocaleString() + ' km' : d100 >= 1 ? d100.toFixed(1) + ' km' : Math.round(d100 * 1000) + ' m';
+    ctx.fillText(`${this.mode === 'globe' ? 'GLOBE' : 'FLAT'} · ×${this.k < 100 ? this.k.toFixed(1) : Math.round(this.k).toLocaleString()} · ~${dTxt} / 100 px${this.mode === 'flat' ? ' (at equator)' : ''}`, 8, h - 8);
+    if (B) { const at = B.attr + (this.baseZ ? ' · z' + this.baseZ : ''); ctx.font = '10px system-ui, sans-serif'; const tw = ctx.measureText(at).width; ctx.fillStyle = 'rgba(1,3,7,0.7)'; ctx.fillRect(w - tw - 10, h - 15, tw + 10, 15); ctx.fillStyle = 'rgba(170,195,215,0.85)'; ctx.fillText(at, w - tw - 5, h - 4); }
   }
 }
 

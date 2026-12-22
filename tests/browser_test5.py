@@ -64,7 +64,7 @@ with sync_playwright() as p:
     check('render budget: heavy map uses ≤ ~40% of the main thread', d['n'] > 3 and duty <= 0.42, f"{d['n']} frames, {d['ms'] / max(1, d['n']):.0f} ms each, duty {duty:.0%}")
     page.click('#btnLayers'); page.wait_for_timeout(2500)
     dg = page.inner_text('#diag')
-    check('Setup → Diagnostics shows views, feeds and errors', 'Zenith Ops 5.1' in dg and 'assistant auto' in dg and 'ms/frame' in dg and 'Feeds:' in dg and 'OpenSky snapshot' in dg)
+    check('Setup → Diagnostics shows views, feeds and errors', 'Zenith Ops 5.3' in dg and 'assistant auto' in dg and 'ms/frame' in dg and 'Feeds:' in dg and 'OpenSky snapshot' in dg)
     check('no page errors', not errors, '; '.join(errors[:3]))
     br.close()
 srv.terminate()

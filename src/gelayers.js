@@ -5,6 +5,7 @@ import { S, emit, setStatus } from './store.js';
 import { API_URLS, POLL_INTERVALS, LAYER_DEFS, SURVEILLANCE_PRIMARY_LAYERS } from './ge/constants/dataSources.js';
 import { RESTRICTED_AIRSPACE, FORBIDDEN_ZONES } from './ge/constants/staticData.js';
 import { WORLDCAMS_FEEDS } from './ge/constants/worldcamsFeeds.js';
+import { myCamFeeds } from './live.js';
 import * as AQ from './ge/layers/AirQualityLayer.js';
 import * as AP from './ge/layers/AirportsLayer.js';
 import * as AH from './ge/layers/AviationHazardsLayer.js';
@@ -59,7 +60,7 @@ export const GROUPS = { primary: SURVEILLANCE_PRIMARY_LAYERS, others: Object.key
 export { LAYER_DEFS };
 
 const get = (o, ...ks) => { for (const k of ks) if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; return undefined; };
-const HIDE = new Set(['centroid', 'position', 'id', 'lat', 'lng', 'lon', 'latitude', 'longitude', 'color', 'positionsFlat', 'positions', 'icon', 'iconUrl', 'entity', '_layerType', 'style', 'raw', 'rows', 'coordinates', 'geometry']);
+const HIDE = new Set(['centroid', 'position', 'id', 'lat', 'lng', 'lon', 'latitude', 'longitude', 'color', 'positionsFlat', 'positions', 'icon', 'iconUrl', 'entity', '_layerType', 'style', 'raw', 'rows', 'coordinates', 'geometry', 'ytChannel', 'mine']);
 
 function adapt(layer, o, extra = {}) {
   if (!o) return null;
@@ -186,6 +187,7 @@ const L = {
     if (fi.status === 'fulfilled') { const f = digitrafficFeeds(fi.value); groups.push(f); log(`Finland Digitraffic weather cameras: ${f.length}`); } else log('Digitraffic cameras: ' + fi.reason?.message, 'err');
     if (sg.status === 'fulfilled') { const f = sgTrafficFeeds(sg.value); groups.push(f); log(`Singapore LTA traffic cameras: ${f.length}`); } else log('Singapore cameras: ' + sg.reason?.message, 'err');
     groups.push(WORLDCAMS_FEEDS.filter((f) => Number.isFinite(f.lat)));
+    groups.unshift(myCamFeeds().filter((f) => Number.isFinite(f.lat))); // your own camera links with a location
     if (window.__ZENV?.VITE_YOUTUBE_API_KEY) { // GodsEye YouTube live discovery (needs a Data API v3 key)
       // GodsEye runs 20 searches (~100 quota units each = ~2,000 units). The CCTV layer refreshes every 15 min,
       // so discovery results are cached for 12 h to stay far below the API's daily quota.

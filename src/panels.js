@@ -7,9 +7,8 @@ import { CATS, itemDef, itemOn, itemStatus, itemCount } from './cats.js';
 import { SHADER_MODES } from './ge/constants/dataSources.js';
 import { ALL_CITIES } from './ge/constants/cities.js';
 import { INTEL_REGIONS, classifyIntelSeverity, matchesIntelRegion, buildTrendingIntelKeywords, buildIntelSourceBreakdown, buildStrategicPosture, buildLocalIntelBrief } from './ge/services/intelMonitor.js';
-import { CURATED_NEWS_STREAMS } from './ge/constants/newsRelay.js';
 import { WORLDCAMS_FEEDS } from './ge/constants/worldcamsFeeds.js';
-import { isHlsStreamUrl, isYoutubeEmbedUrl, getEffectiveCameraVideoUrl } from './ge/services/cctvFeeds.js';
+import * as LIVE from './live.js';
 import { meteorStatus, auroraForObserver, visibleNow, DSO_TYPES } from './zenith.js';
 import { WINDY_OVERLAYS, windyUrl, conditionsTable, drawChart, mindmap, stormLinks, loadConditions, estimateLandfall, defaultViirsDate } from './storm.js';
 import { loadNews, SAT_GROUPS, loadStormGeometry } from './feeds.js';
@@ -17,6 +16,7 @@ import { getJSON } from './net.js';
 import { stormColor } from './mapview.js';
 import { KEY_DEFS, applyKeys, loadGuardian, syncSharedCache } from './keys.js';
 import { renderStellar } from './stellar.js';
+import { BASEMAPS } from './basemap.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const when = (t) => (t ? `${fmtTime(new Date(t), S.utc)}${new Date(t).toDateString() !== new Date().toDateString() ? ' ' + new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''}` : '—');
@@ -62,9 +62,9 @@ export function renderLayers() {
   $('#shaders').innerHTML = SHADER_MODES.map((m) => `<button data-shader="${m.id}" class="${S.shader === m.id ? 'on' : ''}" title="key ${m.key}">${m.label}</button>`).join('');
   $('#mapOpts').innerHTML = `
     <div class="seg">Flat map <button data-proj="mercator" class="${S.flatProj === 'mercator' ? 'on' : ''}">Mercator</button><button data-proj="equirect" class="${S.flatProj === 'equirect' ? 'on' : ''}">Equirect</button></div>
-    <div class="seg">Base <button data-base="vector" class="${S.base === 'vector' ? 'on' : ''}">Vector</button><button data-base="satellite" class="${S.base === 'satellite' ? 'on' : ''}">Satellite</button></div>
+    <div class="seg">Base map ${Object.entries(BASEMAPS).map(([k, b]) => `<button data-base="${k}" class="${S.base === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>
     <div class="seg">Overlays <button data-ov="radar" class="${S.overlays.radar ? 'on' : ''}">Radar loop</button><button data-ov="viirs" class="${S.overlays.viirs ? 'on' : ''}">VIIRS day</button><input type="date" id="viirsDate" value="${S.viirsDate || defaultViirsDate()}"></div>
-    <div class="hint">Satellite base, radar and VIIRS draw on the flat map in Mercator (tiles: Esri, RainViewer, NASA GIBS).</div>
+    <div class="hint">The base map, radar and VIIRS draw on the globe, the flat map (Mercator or equirect) and the City 3D ground. No API key needed (tiles: Esri ArcGIS Online, OpenStreetMap, RainViewer, NASA GIBS).</div>
     ${['z:night', 'z:borders', 'z:labels'].map(layerRow).join('')}`;
   $('#arRegion').innerHTML = [['full', 'Full sphere'], ['hemisphere', 'Sky hemisphere'], ['facing', 'Facing half'], ['cone', 'View cone']].map(([k, t]) => `<button data-region="${k}" class="${S.arRegion === k ? 'on' : ''}">${t}</button>`).join('');
   if ($('#drawer-cat')?.classList.contains('open')) renderCategory();
@@ -192,7 +192,7 @@ export function bindStormOps(showIn) {
     if (b.dataset.stab) { stormTab = b.dataset.stab; renderStormOps(true); }
     else if (b.dataset.windy) { windyOverlay = b.dataset.windy; renderStormOps(); }
     else if (b.dataset.sov) { S.overlays[b.dataset.sov] = !S.overlays[b.dataset.sov]; if (!S.viirsDate) S.viirsDate = defaultViirsDate(); if (S.overlays[b.dataset.sov]) { S.flatProj = 'mercator'; } saveSettings(); emit('settings'); renderStormOps(); }
-    else if (b.dataset.sbase !== undefined) { S.base = S.base === 'satellite' ? 'vector' : 'satellite'; S.flatProj = 'mercator'; saveSettings(); emit('settings'); renderStormOps(); }
+    else if (b.dataset.sbase !== undefined) { S.base = S.base === 'satellite' ? 'dark' : 'satellite'; saveSettings(); emit('settings'); renderStormOps(); }
     else if (b.dataset.sflat !== undefined) { showIn('flat'); }
     else if (b.dataset.snews !== undefined) { newsQ = $('#stormNewsQ').value.trim(); renderStormOps(true); }
   });
@@ -318,70 +318,91 @@ export function bindIntel() {
   $('#drawer-intel').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-region2]'); if (b) { intelRegion = b.dataset.region2; renderIntel(); } });
 }
 
-// ═══ LIVE (GodsEye LiveNewsRelay + WebcamDock + satellite live views) ════
-let liveTab = 'tv', tvGroup = 'all', tvSel = null, camQ = '', camSel = null, hls = null;
+// ═══ LIVE: news channels, webcams, your own camera links, satellite views ═══════════════════════════════
+// The player lives in its own box (#livePlayer) and is only rebuilt when you pick something else.
+let liveTab = 'tv', tvGroup = 'all', tvSel = null, camQ = '', camSel = null, playerCtl = null, playerKey = null, myMsg = '';
 const SATVIEWS = [
   { id: 'g19', name: 'GOES-19 full disk (Americas/Atlantic)', img: 'https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg', page: 'https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19' },
   { id: 'g18', name: 'GOES-18 full disk (Pacific)', img: 'https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/678x678.jpg', page: 'https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18' },
-  { id: 'iss', name: 'NASA live (ISS / NASA TV)', yt: 'https://www.youtube.com/embed/21X5lGlDOfg?autoplay=1&rel=0', page: 'https://www.nasa.gov/nasatv/' },
 ];
+const camKind = (f) => { const k = LIVE.feedSource(f).kind; return k === 'yt' || k === 'ytch' ? 'YouTube live' : k === 'hls' ? 'live stream' : k === 'page' ? 'web player' : k === 'mjpeg' ? 'MJPEG' : k === 'img' ? 'still' : k === 'video' ? 'video' : '—'; };
+export function allCamFeeds() {
+  const base = S.data.layers.cctv?.items?.length ? S.data.layers.cctv.items.map((x) => x.raw) : WORLDCAMS_FEEDS;
+  const mine = LIVE.myCamFeeds(), ids = new Set(mine.map((f) => f.id));
+  return [...mine, ...base.filter((f) => !ids.has(f.id))];
+}
+function play(key, src, opts) {
+  if (key === playerKey && playerCtl) return;
+  playerCtl?.destroy(); playerCtl = null; playerKey = key;
+  const box = $('#livePlayer'); if (!box) return;
+  box.hidden = !src; if (src) playerCtl = LIVE.mountPlayer(box, src, opts);
+}
+export function stopLive() { playerCtl?.destroy(); playerCtl = null; playerKey = null; const b = $('#livePlayer'); if (b) b.hidden = true; }
 export function renderLive() {
   const box = $('#livePanel'); if (!box) return;
-  const tabs = [['tv', 'News TV'], ['cams', 'Webcams / CCTV'], ['sat', 'Satellite views']];
+  if (!$('#liveBody', box)) box.innerHTML = '<div class="tabs2" id="liveTabs"></div><div id="livePlayer" class="lbox" hidden></div><div id="liveBody"></div>';
+  const tabs = [['tv', 'News TV'], ['cams', 'Webcams'], ['mine', 'Any link / mine'], ['sat', 'Satellite']];
+  $('#liveTabs').innerHTML = tabs.map(([k, t]) => `<button data-ltab="${k}" class="${liveTab === k ? 'on' : ''}">${t}</button>`).join('');
   let body = '';
   if (liveTab === 'tv') {
-    const groups = ['all', ...new Set(CURATED_NEWS_STREAMS.flatMap((s) => s.groups || []))];
-    const list = CURATED_NEWS_STREAMS.filter((s) => tvGroup === 'all' || (s.groups || []).includes(tvGroup));
-    const cur = CURATED_NEWS_STREAMS.find((s) => s.id === tvSel);
-    body = `${cur ? `<iframe class="player" src="${esc(cur.streamUrl)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="${esc(cur.name)}"></iframe><div class="hint">${esc(cur.name)} · ${esc(cur.note || '')} · <a target="_blank" rel="noopener" href="${esc(cur.sourceUrl)}">Open on YouTube</a> (if the embed is blocked)</div>` : ''}
-      <div class="seg">${groups.map((g) => `<button data-tvg="${g}" class="${tvGroup === g ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>
-      ${list.map((s) => `<button class="li" data-tv="${esc(s.id)}"><b>${esc(s.name)}</b><small>${esc(s.provider || '')} · ${esc(s.language || '')} · ${esc(s.note || '')}</small></button>`).join('')}`;
+    const groups = ['all', ...new Set(LIVE.NEWS_CHANNELS.flatMap((s) => s.groups))];
+    const list = LIVE.NEWS_CHANNELS.filter((s) => tvGroup === 'all' || s.groups.includes(tvGroup));
+    body = `<div class="seg">${groups.map((g) => `<button data-tvg="${g}" class="${tvGroup === g ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>
+      ${list.map((s) => `<button class="li${tvSel === s.id ? ' on' : ''}" data-tv="${esc(s.id)}"><b>${esc(s.name)}</b><small>${esc(s.lang)} · ${esc(s.groups.join(', '))}</small></button>`).join('')}
+      <div class="hint">All ${LIVE.NEWS_CHANNELS.length} channels played embedded when checked on 22 Dec 2026. When a channel ends that live video and starts a new one, the player switches to the channel's current live stream by itself (on PC it looks the new video up; on the phone YouTube's channel embed is used, which some channels block — then “Open on YouTube”).</div>`;
   } else if (liveTab === 'cams') {
-    const all = (S.data.layers.cctv?.items?.length ? S.data.layers.cctv.items.map((x) => x.raw) : WORLDCAMS_FEEDS);
-    const q = camQ.toLowerCase();
+    const all = allCamFeeds(), q = camQ.toLowerCase();
     const list = (q ? all.filter((f) => `${f.name} ${f.city || ''} ${f.region || ''} ${f.country || ''} ${f.provider || ''}`.toLowerCase().includes(q)) : all).slice(0, 80);
-    body = `${camSel ? camPlayer(camSel) : ''}<div class="loc"><input id="camQ" placeholder="search ${all.length.toLocaleString()} cameras: city, road, country…" value="${esc(camQ)}" style="flex:1"></div>
-      ${list.map((f, i) => `<button class="li" data-cam="${i}"><b>${esc(f.name)}</b><small>${esc([f.city, f.region, f.country, f.provider].filter(Boolean).join(' · '))}</small></button>`).join('')}
-      <div class="hint">Turn on the CCTV layer to add live government traffic cameras (Caltrans, Ontario 511, Alberta 511, TfL).</div>`;
+    body = `<div class="loc"><input id="camQ" placeholder="search ${all.length.toLocaleString()} cameras: city, road, country…" value="${esc(camQ)}" style="flex:1"><a class="btnlink" target="_blank" rel="noopener" href="${esc(LIVE.ytSearchLive(camQ || S.area?.name || 'city'))}" title="Search YouTube for live cams, then paste a link under “Any link / mine”">More on YouTube ↗</a></div>
+      ${list.map((f, i) => `<button class="li${camSel === f ? ' on' : ''}" data-cam="${i}"><b>${esc(f.name)}</b><small>${esc(camKind(f))} · ${esc([f.city, f.region, f.country, f.provider].filter(Boolean).join(' · '))}${f.checked ? ' · live on ' + esc(f.checked) : ''}</small></button>`).join('')}
+      <div class="hint">World webcams were re-checked on 22 Dec 2026 and only the live ones kept (333 of 777). Turn on the CCTV layer for government traffic cameras (Caltrans, Ontario 511, Alberta 511, TfL, Finland, Singapore).</div>`;
     S._camList = list;
+  } else if (liveTab === 'mine') {
+    const mine = S.myCams || [];
+    body = `<form id="myCamForm" class="mycam" autocomplete="off">
+        <input name="url" placeholder="Paste any live link: YouTube video/channel, .m3u8, MJPEG, camera image or web page" required>
+        <div class="row"><input name="name" placeholder="Name (optional)"><select name="where" title="Where the camera is (puts it on the maps)"><option value="none">No location</option><option value="me">At my location</option><option value="view">At the map centre (globe / flat map)</option><option value="sel">At the selected item</option></select></div>
+        <div class="row"><button name="act" value="play">Play</button><button name="act" value="save">Save to my cams</button></div>
+        ${myMsg ? `<div class="hint warn2">${esc(myMsg)}</div>` : ''}
+      </form>
+      ${mine.length ? '<div class="dh sm">MY CAMS · ' + mine.length + '</div>' + mine.map((c) => `<div class="li2"><button class="li" data-my="${esc(c.id)}"><b>${esc(c.name)}</b><small>${esc(camKind({ videoUrl: c.url }))}${Number.isFinite(c.lat) ? ' · ' + c.lat.toFixed(4) + ', ' + c.lon.toFixed(4) : ' · no location'}</small></button><button class="x" data-myx="${esc(c.id)}" title="Remove">✕</button></div>`).join('') : '<div class="hint">Saved links stay on this device only.</div>'}
+      <div class="hint">Safety: only http/https links; links with a user name/password are refused (they would be stored in plain text); directories of strangers' unsecured cameras (Insecam, Opentopia) are blocked; other web pages run sandboxed — they cannot navigate the app, open pop-ups or download files. A page that refuses to be shown inside apps stays blank: use “Open in browser”.</div>`;
   } else {
-    body = SATVIEWS.map((v) => v.img ? `<div class="card2"><div class="ct">${esc(v.name)}</div><img class="satimg" src="${v.img}?t=${Math.floor(Date.now() / 600000)}" alt=""><div class="hint"><a target="_blank" rel="noopener" href="${v.page}">NOAA STAR page</a> · refreshes ~10 min</div></div>` : `<div class="card2"><div class="ct">${esc(v.name)}</div><iframe class="player" src="${v.yt}" allowfullscreen title="NASA"></iframe><div class="hint"><a target="_blank" rel="noopener" href="${v.page}">nasa.gov</a></div></div>`).join('');
+    body = `<button class="li${playerKey === 'nasa' ? ' on' : ''}" data-tv="nasa"><b>NASA Live (ISS / NASA+)</b><small>YouTube · NASA channel's current live stream</small></button>` + SATVIEWS.map((v) => `<div class="card2"><div class="ct">${esc(v.name)}</div><img class="satimg" src="${v.img}?t=${Math.floor(Date.now() / 600000)}" alt=""><div class="hint"><a target="_blank" rel="noopener" href="${v.page}">NOAA STAR page</a> · refreshes ~10 min</div></div>`).join('');
   }
-  box.innerHTML = `<div class="tabs2">${tabs.map(([k, t]) => `<button data-ltab="${k}" class="${liveTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>${body}`;
-  const v = $('#camVideo'); if (v) startHls(v);
+  $('#liveBody').innerHTML = body;
 }
-export function camPlayer(f) {
-  const vid = getEffectiveCameraVideoUrl(f) || f.videoUrl;
-  const img = f.url || f.fallbackUrl;
-  if (vid && isYoutubeEmbedUrl(vid)) return `<iframe class="player" src="${esc(vid)}" allow="autoplay; encrypted-media" allowfullscreen title="${esc(f.name)}"></iframe><div class="hint">${esc(f.name)}${f.detailsUrl ? ` · <a target="_blank" rel="noopener" href="${esc(f.detailsUrl)}">source</a>` : ''}</div>`;
-  if (vid && isHlsStreamUrl(vid)) return `<video id="camVideo" class="player" data-src="${esc(vid)}" muted autoplay playsinline controls></video><div class="hint">${esc(f.name)} · live stream</div>`;
-  if (img) {
-    const bust = !f.noBust && !f.refreshSec; // slow or signed sources are not hammered with cache-busting reloads
-    const note = bust ? 'still image, refreshes every 5 s' : f.refreshSec ? `still image; the source updates it about every ${Math.round(f.refreshSec / 60)} min` : `snapshot${f.snapshotAt ? ' taken ' + when(Date.parse(f.snapshotAt)) : ''}; refreshed with the layer`;
-    return `<img class="player" src="${esc(img)}${bust ? (img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 5000) : ''}" alt="${esc(f.name)}"${bust ? ` data-refresh="${esc(img)}"` : ''}><div class="hint">${esc(f.name)} · ${note}${f.source ? ' · ' + esc(f.source) : ''}${f.presets?.length > 1 ? ' · other views: ' + f.presets.slice(1).map((id) => `<a target="_blank" rel="noopener" href="https://weathercam.digitraffic.fi/${esc(id)}.jpg">${esc(id)}</a>`).join(' ') : ''}</div>`;
-  }
-  return '<div class="dim">No playable stream for this camera.</div>';
-}
-export function startHls(v) {
-  const src = v.dataset.src; if (!src) return;
-  try { hls?.destroy(); } catch (_) { /* ignore */ }
-  hls = null;
-  if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = src; return; }
-  if (window.Hls?.isSupported()) { hls = new window.Hls({ lowLatencyMode: true }); hls.loadSource(src); hls.attachMedia(v); }
-}
+// old name kept for callers: a static-HTML placeholder (the card mounts the real player itself)
+export function camPlayer() { return ''; }
 export function bindLive() {
   const d = $('#drawer-live');
   d.addEventListener('click', (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
+    const b = ev.target.closest('button'); if (!b || b.closest('#livePlayer')) return;
     if (b.dataset.ltab) liveTab = b.dataset.ltab;
     else if (b.dataset.tvg) tvGroup = b.dataset.tvg;
-    else if (b.dataset.tv) tvSel = b.dataset.tv;
-    else if (b.dataset.cam !== undefined) camSel = S._camList[Number(b.dataset.cam)];
+    else if (b.dataset.tv) { tvSel = b.dataset.tv; const c = LIVE.NEWS_CHANNELS.find((x) => x.id === tvSel); if (c) play('tv:' + c.id, { kind: 'ytch', ch: c.ch, id: c.vid }, { name: c.name }); }
+    else if (b.dataset.cam !== undefined) { camSel = S._camList[Number(b.dataset.cam)]; play('cam:' + (camSel.id || camSel.name), LIVE.feedSource(camSel), { name: camSel.name, page: camSel.detailsUrl }); }
+    else if (b.dataset.my) { const c = (S.myCams || []).find((x) => x.id === b.dataset.my); if (c) play('my:' + c.id, LIVE.parseLink(c.url), { name: c.name }); }
+    else if (b.dataset.myx) { LIVE.removeMyCam(b.dataset.myx); if (playerKey === 'my:' + b.dataset.myx) stopLive(); window.dispatchEvent(new Event('zops:mycams')); }
     else return;
     renderLive();
   });
+  d.addEventListener('submit', (ev) => {
+    if (ev.target.id !== 'myCamForm') return; ev.preventDefault();
+    const f = ev.target, act = ev.submitter?.value || 'play', url = f.url.value.trim(), name = f.name.value.trim();
+    const p = LIVE.parseLink(url);
+    if (p.kind === 'bad') { myMsg = 'Not added: ' + p.reason; renderLive(); return; }
+    myMsg = '';
+    if (act === 'save') {
+      const w = f.where.value, sel = window.ZOPS?.selected?.(), view = window.ZOPS?.locCenter?.();
+      const at = w === 'me' ? S.observer : w === 'view' ? view : w === 'sel' && sel && Number.isFinite(sel.lat) ? sel : null;
+      if (w !== 'none' && !at) { myMsg = w === 'view' ? 'Open the globe or flat map first (its centre is used).' : 'Select something with a position first.'; renderLive(); return; }
+      try { const c = LIVE.addMyCam({ name, url, lat: at?.lat, lon: at?.lon }); play('my:' + c.id, p, { name: c.name }); window.dispatchEvent(new Event('zops:mycams')); }
+      catch (e) { myMsg = 'Not added: ' + e.message; }
+    } else play('link:' + url, p, { name: name || 'Your link' });
+    renderLive();
+  });
   d.addEventListener('input', (ev) => { if (ev.target.id === 'camQ') { camQ = ev.target.value; clearTimeout(d._t); d._t = setTimeout(() => { renderLive(); const i = $('#camQ'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }, 300); } });
-  setInterval(() => document.querySelectorAll('img[data-refresh]').forEach((im) => { const u = im.dataset.refresh; im.src = u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(); }), 5000);
 }
 
 // ═══ LOG (GodsEye SysTerminal) ═══════════════════════════════════════════

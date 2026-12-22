@@ -2,10 +2,9 @@
 import { S } from './store.js';
 import { esc, haversineKm } from './util.js';
 import { inBox, boxAround, boxCenter } from './area.js';
-import { isHlsStreamUrl, isYoutubeEmbedUrl, getEffectiveCameraVideoUrl } from './ge/services/cctvFeeds.js';
+import { feedSource, ytThumb } from './live.js';
 
 const MAX_TILES = 24;
-const ytId = (u) => (/(?:embed\/|v=|youtu\.be\/)([\w-]{11})/.exec(u || '') || [])[1] || null;
 
 export function camsFor(b) {
   const all = [...(S.data.layers.cctv?.items || []), ...(S.data.layers.traffic?.items || []).filter((x) => x.cam)];
@@ -16,13 +15,16 @@ export function camsFor(b) {
 }
 
 function tile(x, dKm) {
-  const f = x.raw || {}, vid = getEffectiveCameraVideoUrl(f) || f.videoUrl, img = f.url || f.fallbackUrl;
-  let kind = 'Still', src = '';
-  if (vid && isYoutubeEmbedUrl(vid)) { kind = 'YouTube live'; const id = ytId(vid); src = id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : ''; }
-  else if (vid && isHlsStreamUrl(vid)) kind = 'Live stream';
-  else if (img) { const bust = !f.noBust && !f.refreshSec; src = bust ? `${img}${img.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 15000)}` : img; }
-  const refresh = src && kind === 'Still' && !f.noBust && !f.refreshSec ? ` data-wall="${esc(img)}"` : '';
-  return `<button class="camtile${src ? '' : ' noimg'}" data-k="ge" data-id="${esc(x.id)}" title="${esc(x.name)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy"${refresh} onerror="this.parentNode.classList.add('noimg');this.remove()">` : '▶ Open to play'}<i class="kind">${kind}${dKm !== undefined ? ' · ' + (dKm < 10 ? dKm.toFixed(1) : Math.round(dKm).toLocaleString()) + ' km' : ''}</i><span>${esc(x.name)}</span></button>`;
+  const f = x.raw || {}, src = feedSource(f);
+  let kind = 'Still', img = '';
+  if (src.kind === 'yt') { kind = 'YouTube live'; img = ytThumb(src.id); }
+  else if (src.kind === 'ytch') kind = 'YouTube channel';
+  else if (src.kind === 'hls') kind = 'Live stream';
+  else if (src.kind === 'page') kind = 'Web player';
+  else if (src.kind === 'mjpeg') { kind = 'MJPEG'; img = src.url; }
+  else if (src.kind === 'img') { const u = src.url, bust = !f.noBust && !f.refreshSec; img = bust ? `${u}${u.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 15000)}` : u; }
+  const refresh = img && kind === 'Still' && !f.noBust && !f.refreshSec ? ` data-wall="${esc(src.url)}"` : '';
+  return `<button class="camtile${img ? '' : ' noimg'}" data-k="ge" data-id="${esc(x.id)}" title="${esc(x.name)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy"${refresh} onerror="this.parentNode.classList.add('noimg');this.remove()">` : '▶ Open to play'}<i class="kind">${kind}${dKm !== undefined ? ' · ' + (dKm < 10 ? dKm.toFixed(1) : Math.round(dKm).toLocaleString()) + ' km' : ''}</i><span>${esc(x.name)}</span></button>`;
 }
 
 export function renderCams(el, viewBox) {

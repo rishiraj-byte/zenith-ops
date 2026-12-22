@@ -108,11 +108,11 @@ function context() {
 const SYSTEM = `You are Zadien, the assistant built into Zenith Ops, a live console for the sky, aircraft, satellites, weather, cyclones and world events.
 Answer in at most 4 short sentences. Use the LIVE DATA below for anything about what is happening now; if it is not there, say you don't have it in the app. Never invent numbers.
 To make the app do something, end with exactly one line: ACTION {"do":"goto","place":"Tokyo"}
-Allowed actions: goto {place} · view {view: ar|flat|globe|city|god} · weather {mode: wind|pressure|clouds|rain|temp|off} · panel {name: events|weather|storms|sky|cams|find|intel|live} · find {query} · armode {mode: camera|fisheye|pano} · layer {name, on: true|false} · check {} (tests every live feed).
+Allowed actions: goto {place} · view {view: ar|loc (location / street / satellite / Google map)|flat|globe|city|god} · weather {mode: wind|pressure|clouds|rain|temp|off} · panel {name: events|weather|storms|sky|cams|find|intel|live} · find {query} · armode {mode: camera|fisheye|pano} · layer {name, on: true|false} · check {} (tests every live feed).
 Only add an ACTION when the user asks to see, show, open, go to, find or change something.`;
 
 // ── built-in navigator: plain commands + answers from live data, no AI needed ─────────────────────────────────────
-const VIEWS = { ar: 'ar', sky: 'ar', 'ar view': 'ar', 'ar sky': 'ar', camera: 'ar', map: 'flat', 'flat map': 'flat', flat: 'flat', 'the map': 'flat', globe: 'globe', earth: 'globe', 'the globe': 'globe', city: 'city', '3d': 'city', 'city 3d': 'city', 'city view': 'city', 'god mode': 'god', god: 'god' };
+const VIEWS = { ar: 'ar', sky: 'ar', 'ar view': 'ar', 'ar sky': 'ar', camera: 'ar', map: 'flat', 'flat map': 'flat', flat: 'flat', 'the map': 'flat', globe: 'globe', earth: 'globe', 'the globe': 'globe', city: 'city', '3d': 'city', 'city 3d': 'city', 'city view': 'city', location: 'loc', 'location map': 'loc', 'street map': 'loc', streets: 'loc', google: 'loc', 'google map': 'loc', 'google maps': 'loc', 'satellite map': 'loc', 'nearby': 'loc', 'god mode': 'god', god: 'god' };
 const WXW = { wind: 'wind', winds: 'wind', pressure: 'pressure', isobars: 'pressure', clouds: 'clouds', cloud: 'clouds', 'cloud cover': 'clouds', rain: 'rain', precipitation: 'rain', temperature: 'temp', temp: 'temp', heat: 'temp' };
 function rules(text) {
   const t = text.toLowerCase().replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();

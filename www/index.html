@@ -30,6 +30,7 @@
     <symbol id="i-events" viewBox="0 0 24 24"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12z"/><path d="M12 7.8v5.4M12 16.2v.3"/></symbol>
     <symbol id="i-wx" viewBox="0 0 24 24"><path d="M3 8.5h10.5a2.6 2.6 0 1 0-2.6-2.6M3 12.5h15.4a2.6 2.6 0 1 1-2.6 2.6M3 16.5h7.5"/></symbol>
     <symbol id="i-ai" viewBox="0 0 24 24"><path d="M4 4.5h16v11H10.5L6 19.5v-4H4z"/><path d="M12 7.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.5s-6.5-6.4-6.5-11.3a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11.3-6.5 11.3z"/><circle cx="12" cy="10.2" r="2.4"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </defs>
 </svg>
@@ -52,6 +53,7 @@
 
 <nav id="rail" aria-label="Panels">
   <button data-panel="find" id="btnFind" title="Search places and objects, scan an area"><svg><use href="#i-find"/></svg><span>Find</span></button>
+  <button data-panel="map" id="btnMap" title="Map: street / satellite / dark base map on the globe, flat map and City 3D; places nearby"><svg><use href="#i-pin"/></svg><span>Map</span></button>
   <div class="rail-sep">Layers</div>
   <button data-panel="cat:air" title="Air: aircraft, drones, airports, airspace"><svg><use href="#i-air"/></svg><span>Air</span><i class="lamp"></i><em></em></button>
   <button data-panel="cat:space" title="Space: satellites, launches, space weather"><svg><use href="#i-space"/></svg><span>Space</span><i class="lamp"></i><em></em></button>
@@ -114,7 +116,7 @@
   <div class="dh sm">Location</div>
   <div id="locText" class="dim"></div>
   <div class="loc"><input id="inLat" inputmode="decimal" placeholder="lat"><input id="inLon" inputmode="decimal" placeholder="lon"><button id="btnSetLoc">Set</button><button id="btnGps">Use GPS</button></div>
-  <div class="hint">Or long-press the flat map or globe to set your location.</div>
+  <div class="hint">Or tap (or long-press) a spot on the flat map or globe and press “Set as my location” in its card.</div>
   <div class="dh sm">Keys <small>optional, stored on this device</small></div>
   <label class="field">AISStream key <input id="aisKey" placeholder="live ships (free at aisstream.io)" autocomplete="off"></label>
   <div id="keyFields"></div>
@@ -154,6 +156,10 @@
   <div class="dh">Weather <button class="close" title="Close">✕</button></div>
   <div id="wxPanel"></div>
 </aside>
+<aside class="drawer" id="drawer-map">
+  <div class="dh">Map <button class="close" title="Close">✕</button></div>
+  <div id="mapPanel"></div>
+</aside>
 <aside class="drawer" id="drawer-intel">
   <div class="dh">Intel <button class="close" title="Close">✕</button></div>
   <div id="intelPanel"></div>
@@ -181,7 +187,7 @@
       <tr><td>AR on a PC</td><td>drag to look around, wheel to zoom</td></tr>
       <tr><td>AR view type</td><td><b>Normal</b> (camera), <b>Fisheye</b> (whole sky as a dome) or <b>360°</b> (every direction side by side), from the AR tool bar</td></tr>
       <tr><td>Hover (PC)</td><td>point at anything for a quick read-out; on an empty map spot you get the position and, with a weather field on, the wind, pressure, temperature and cloud there</td></tr>
-      <tr><td>Set your location</td><td>long-press the flat map or globe</td></tr>
+      <tr><td>Set your location</td><td>tap a spot on the flat map or globe → “Set as my location”</td></tr>
       <tr><td>Visual modes</td><td>keys 1–6 (normal, NVG, FLIR, CRT, God, surveillance)</td></tr>
     </table>
     <h4>Searching an area</h4>
@@ -190,6 +196,10 @@
     <p>The tabs on the left (Air, Space, Sea, Earth, Mil, Infra, Sky) hold every layer. A lit lamp means at least one layer in that tab is on; the number is how many objects it shows. Each layer row tells you whether its feed is active, loading or offline.</p>
     <h4>Events and weather</h4>
     <p><b>Events</b> is one live board of conflicts, attacks, accidents, disasters, severe weather, earthquakes and cyclones, ranked 1–5. News places are guessed from the headline, so treat a news marker as "somewhere in that city or country". <b>Weather</b> draws wind (animated), pressure (isobars with highs and lows), clouds, rain or temperature over the maps; drag the time slider or press play to see the next 72 hours, and the list underneath shows the strongest weather coming to the area you are looking at.</p>
+    <h4>Maps (no key needed)</h4>
+    <p>The <b>globe</b>, the <b>flat map</b> and the <b>City 3D</b> ground all show a real map: <b>Dark</b>, <b>Streets</b>, <b>Light</b>, <b>Satellite</b>, <b>Hybrid</b>, <b>Topo</b> or <b>OpenStreetMap</b> — pick it in <b>Map</b> on the left (or Setup → Map). Zoom in to street level on the globe or the flat map. <b>Tap an empty spot</b> (or long-press) for its address and a <b>Nearby</b> search (hospitals, pharmacies, police, fuel, ATM, food, hotels, transit, toilets); every place card has <b>Google Maps</b>, <b>Directions</b> and <b>Street View</b> links, which open Google Maps (the app on Android). No API key is needed anywhere: tiles come from Esri (ArcGIS Online) and OpenStreetMap, places from OpenStreetMap.</p>
+    <h4>City 3D: parametric buildings</h4>
+    <p>Each building is generated from its OpenStreetMap 3D tags: height or number of floors, where it starts (floating parts and overhangs), building parts, roof shape (flat, gabled, hipped, pyramid, skillion, dome) and roof height, and its colours or materials. Floor lines show every storey. Use the sliders to change the floor height or exaggerate heights, switch roofs, floors or colours, or pick <b>Blocks</b> for plain boxes. Tap a building for its details. Values OSM doesn't have are estimated and marked as such.</p>
     <h4>Zadien (assistant)</h4>
     <p>Tap <b>Zadien</b> at the top right. Ask about what is on screen ("what's overhead?", "any cyclones near me?") or tell it where to go ("go to Tokyo", "show wind", "open events", "fisheye"). Plain commands run straight away, with no AI needed. For questions it uses a brain you choose under <b>Connections</b>: <b>Zadien</b> (your own assistant: enter its address and token) or a <b>local AI</b> (Ollama on this phone or PC, e.g. a Qwen model). <b>Auto</b> tries Zadien, then the local AI, then the built-in navigator. Only addresses on this device, your home network or Tailscale are accepted.</p>
     <h4>Cameras</h4>

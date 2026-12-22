@@ -27,14 +27,17 @@ is selected in every view. **Zadien**, a built-in assistant, answers questions f
 ```
 ZENITH OPS
 ├── VIEWS ──── AR sky (camera · fisheye · 360°) · Flat map · Globe · City 3D · Split · God mode — all linked
+├── MAPS ───── dark / street / light / satellite / hybrid / topo / OSM map ON the globe, the flat map and the City 3D ground — no API key
+│              zoom to street level · tap any spot → address · nearby hospitals, fuel, ATMs… · Google Maps / Directions / Street View links
 ├── AIR ────── every aircraft worldwide (live ADS-B around the map + OpenSky world snapshot), silhouettes by type, drones (BLE Remote ID)
 ├── SPACE ──── satellites (SGP4 from CelesTrak TLEs), ISS, planets, Moon, Jupiter's moons, launches, fireballs, space weather
 ├── EARTH ──── cyclones: active + ended in the last 30 days (GDACS, NASA EONET; NHC / JTWC / JMA / IMD links), earthquakes (USGS), fires, volcanoes, air quality, buoys
 ├── WEATHER ── wind particles · pressure + isobars (H/L) · clouds · rain · temperature · 72 h slider · "coming up" scan
 ├── EVENTS ─── one board of conflicts, accidents, disasters, severe weather and quakes, ranked 1–5 (GDELT + alert feeds)
 ├── STELLAR ── IAU CBAT supernova / nova / comet reports marked in AR · Moon phases and conjunctions for 30 days
-├── CITY 3D ── OpenStreetMap buildings around any place, loads the next area as you pan, nearby public cameras
-├── INTEL ──── area search ("what is inside Kolkata right now?"), camera wall, live TV, news wire
+├── CITY 3D ── parametric OSM buildings (roof shapes, floors, colours) — vector tiles in ~0.3 s, full OSM detail after · tap a building for its data
+├── LIVE ───── 18 news channels · 333 webcams re-checked live (22 Dec 2026) · any link you paste (YouTube, .m3u8, MJPEG, image, page) · auto-fallback when a stream ends
+├── INTEL ──── area search ("what is inside Kolkata right now?"), camera wall, news wire
 ├── ZADIEN ─── chat + navigator · brains: Zadien server → local AI (Ollama, e.g. Qwen) → built-in navigator
 ├── DATA CHECK ─ one tap tests every feed on the device: answers? items? data age? second-source cross-checks
 └── PLATFORMS ─ Android (WebView + Java bridge: camera, GPS, BLE, CORS-free fetch) · Ubuntu (.deb, Python launcher)
@@ -133,13 +136,30 @@ npx esbuild src/main.js --bundle --minify --format=iife --target=es2019 --source
 **Optional keys** (Setup → Keys, stored only on the device): AISStream (ships), YouTube Data API (webcam discovery),
 Guardian Open Platform (news), Firebase RTDB (shared cache).
 
+### New in 5.3
+- **Maps inside every view** (5.3.1): the base map (dark, streets, light, satellite, hybrid, topo, OpenStreetMap — chosen in the **Map**
+  panel on the left) is drawn on the globe (each tile bent onto the sphere), on the flat map and on the City 3D ground; the globe and
+  flat map zoom to street level. Tap an empty spot for its address (OpenStreetMap Nominatim) and **Nearby** places (OpenStreetMap
+  via OpenFreeMap); Google Maps, Directions and Street View open as links. No API key is used anywhere.
+- **Base maps moved off CARTO** (5.3.1): CARTO's free basemap tiles now return an "API KEY REQUIRED" image (checked 22 Dec 2026);
+  tiles now come from Esri ArcGIS Online and OpenStreetMap, which need no key. VIIRS true-colour overlay moved from Suomi-NPP (no
+  tiles after early Dec 2026) to NOAA-20.
+- **City 3D loads in well under a second**: buildings come from OpenFreeMap vector tiles first; the Overpass servers (slow or down
+  — measured 22 Dec 2026: one answered in 28 s, the others failed) are asked in parallel in the background for roof shapes and names.
+- **Live video fixed**: the camera card no longer rebuilds the player every second; YouTube links become proper embeds; an ended
+  stream falls back to the channel's current live stream; 355 dead YouTube webcams, 73 dead HLS streams and 13 dead web players removed
+  from the bundled list; news channels re-checked; paste any live link (safety rules in the Live panel); PC launcher plays streams
+  whose servers block browsers (CORS) through a token-protected media proxy.
+- Darker interface; road-traffic simulation in City 3D now off unless you turn it on (it is not live data).
+
 ## Tests
-256 automated checks:
-- `node tests/node_test.mjs`: 43 unit checks, including Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
+331 automated checks:
+- `node tests/node_test.mjs`: 60 unit checks, including the vector-tile decoder, parametric roofs, live-link parsing and safety, plus Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
   phases against published times, OpenSky parsing, weather sampling, the local-AI address guard, navigator command parsing, storm-name matching and the GDACS cyclone query.
-- `python3 -I tests/browser_test.py` … `browser_test9.py`: 213 end-to-end checks in headless Chromium through the real PC
+- `python3 -I tests/browser_test.py` … `browser_test10.py`: 271 end-to-end checks in headless Chromium through the real PC
   launcher, with every feed mocked in its service's real format. They cover every layer, the views, Storm Ops, weather,
-  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones, the live data check, and god mode with every layer on.
+  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones, the live data check, god mode with every layer on, and (5.3) maps on the globe / flat map / City 3D ground, place cards and nearby places, City 3D loading order, the camera player and
+  the PC media proxy.
 
 ## Data sources
 ADS-B: [adsb.lol](https://api.adsb.lol), [adsb.fi](https://opendata.adsb.fi), [OpenSky Network](https://opensky-network.org) ·
@@ -148,7 +168,9 @@ Quakes: [USGS](https://earthquake.usgs.gov) · Cyclones and disasters: [GDACS](h
 Events: [GDELT](https://api.gdeltproject.org) · Space weather: [NOAA SWPC](https://services.swpc.noaa.gov) ·
 Fireballs: [NASA JPL](https://ssd-api.jpl.nasa.gov) · Launches: [The Space Devs](https://ll.thespacedevs.com) ·
 Transients: [IAU CBAT](https://www.cbat.eps.harvard.edu) · Maps and buildings: [OpenStreetMap](https://www.openstreetmap.org)
-(Nominatim, Overpass) · Stars and world map: d3-celestial and world-atlas data, loaded from jsDelivr. Each service's own terms apply; the app keeps within the free limits (for example OpenSky's daily
+(Nominatim, Overpass), [OpenFreeMap](https://openfreemap.org) vector tiles, [Esri ArcGIS Online](https://www.arcgis.com) basemaps and OpenStreetMap
+raster tiles, [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) ·
+Webcams: [worldcams.tv](https://worldcams.tv) list (GodsEye), YouTube · Stars and world map: d3-celestial and world-atlas data, loaded from jsDelivr. Each service's own terms apply; the app keeps within the free limits (for example OpenSky's daily
 credits and an Open-Meteo grid budget).
 
 ## Credits and licenses

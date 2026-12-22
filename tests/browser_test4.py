@@ -46,7 +46,7 @@ def run(p, name, viewport, mobile):
     page.reload(); page.wait_for_timeout(6000)
     page.screenshot(path=f'{OUT}/{name}_01_start.png')
     # rail + GodsEye-style layer tabs
-    check(f'{name}: left rail with 7 layer tabs + tools (incl. Events, Weather)', page.locator('#rail button[data-panel]').count() == 15 and page.locator('#rail button[data-panel="events"]').count() == 1 and page.locator('#rail button[data-panel="wx"]').count() == 1 and page.locator('#btnHelp').count() == 1 and page.locator('#bar #btnLog').count() == 1)
+    check(f'{name}: left rail with 7 layer tabs + tools (incl. Map, Events, Weather)', page.locator('#rail button[data-panel]').count() == 16 and page.locator('#rail button[data-panel="map"]').count() == 1 and page.locator('#rail button[data-panel="events"]').count() == 1 and page.locator('#rail button[data-panel="wx"]').count() == 1 and page.locator('#btnHelp').count() == 1 and page.locator('#bar #btnLog').count() == 1)
     page.click('#rail button[data-panel="cat:air"]'); page.wait_for_timeout(800)
     air = page.inner_text('#catBody')
     check(f'{name}: Air tab lists aircraft/drones/airports with live status', 'Aircraft' in air and 'Drones' in air and 'Airports' in air and ('Active' in air or 'Acquiring' in air), air[:120].replace('\n', ' | '))

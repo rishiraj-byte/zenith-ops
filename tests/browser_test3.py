@@ -53,9 +53,11 @@ with sync_playwright() as p:
     page.evaluate("""localStorage.clear(); localStorage.setItem('zops.settings.v1', JSON.stringify({paneA:'city', geLayers:{cctv:1}, keys:{youtube:'TESTKEY', guardian:'TESTKEY', firebaseUrl:'', cacheSecret:''}, layers:{sats:true,aircraft:true,storms:true,quakes:true,stars:true,constellations:true,planets:true,night:true,borders:true,labels:true,launches:true,fireballs:true,dso:true,meteors:true,drones:true}}))""")
     page.reload(); page.wait_for_timeout(7000)
     # ── CITY 3D
-    cv = page.evaluate("(() => { const v = ZOPS.panes.A.view; return { kind: ZOPS.panes.A.kind, b: v.data?.buildings.length, r: v.data?.roads.length, est: v.data?.buildings.filter(x=>x.est).length, parts: v.particles.length, status: v.status } })()")
+    cv = page.evaluate("(() => { const v = ZOPS.panes.A.view; return { kind: ZOPS.panes.A.kind, b: v.data?.buildings.length, r: v.data?.roads.length, est: v.data?.buildings.filter(x=>x.spec.est.includes('height')).length, parts: v.particles.length, status: v.status } })()")
     check('CITY 3D mounted with OSM buildings', cv['kind'] == 'city' and cv['b'] == 36 and cv['r'] == 5, str(cv))
-    check('CITY 3D flags estimated heights + simulated traffic', cv['est'] == 12 and 'HEIGHT ESTIMATED' in cv['status'] and 'SIMULATION' in cv['status'] and cv['parts'] > 0, cv['status'][:160])
+    check('CITY 3D flags estimated heights; simulated traffic OFF by default (5.3: real data only)', cv['est'] == 12 and 'HEIGHT ESTIMATED' in cv['status'] and 'SIMULATION' not in cv['status'] and not page.evaluate("ZOPS.panes.A.view.traffic"), cv['status'][:160])
+    page.check('#paneA .city-ui [data-c="traffic"]'); page.wait_for_timeout(300)
+    check('CITY 3D: traffic simulation can be switched on and is then labelled', page.evaluate("ZOPS.panes.A.view.traffic") and 'SIMULATION' in page.evaluate("ZOPS.panes.A.view.status") or 'SIMULATION' in page.inner_text('#paneA .city-ui'), page.inner_text('#paneA .city-ui')[:120])
     px = page.evaluate("(() => { const c = document.querySelector('#paneA canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 4 * 97) s.add(d[i] + ',' + d[i+1] + ',' + d[i+2]); return s.size })()")
     check('CITY 3D canvas renders shaded faces', px > 40, f'{px} distinct colours sampled')
     page.screenshot(path=os.path.join(OUT, 'v3_city3d.png'))
@@ -103,7 +105,7 @@ with sync_playwright() as p:
     page.click('#btnMeteor')
     # Keys UI present
     page.click('#btnLayers'); page.wait_for_timeout(500)
-    check('Keys section lists YouTube / Guardian / Firebase', page.locator('#keyFields input').count() == 4)
+    check('Keys section lists YouTube / Guardian / Firebase (no map key needed)', page.locator('#keyFields input').count() == 4)
     page.click('#drawer-layers .close')
     real = [e for e in errors if 'net::ERR' not in e and 'Failed to load resource' not in e and 'Missing API key' not in e]
     check('no page errors', not real, '; '.join(real[:4]))

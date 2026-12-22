@@ -14,6 +14,8 @@ import * as PN from './panels.js';
 import { discoverEntityVisuals } from './ge/services/visualDiscovery.js';
 import { getSatelliteLiveView } from './ge/constants/satelliteLiveViews.js';
 import { CityView } from './cityview.js';
+import * as PL from './places.js';
+import * as LIVE from './live.js';
 import * as RID from './remoteid.js';
 import { MeteorWatch } from './meteorwatch.js';
 import { applyKeys, syncSharedCache } from './keys.js';
@@ -31,6 +33,7 @@ import { WX_MODES } from './wx.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const VIEWS = { ar: 'AR SKY', flat: 'FLAT MAP', globe: 'GLOBE', city: 'CITY 3D' };
+for (const k of ['paneA', 'paneB', 'paneC']) if (S[k] && !VIEWS[S[k]]) S[k] = S[k] === 'gmap' || S[k] === 'loc' ? 'flat' : 'globe'; // 5.2/5.3 had a separate map view: maps now live in the globe and flat map
 // phones and tablets start in low-power mode (1 canvas pixel per CSS pixel); Setup → Display turns it off
 S.lowPower = (navigator.hardwareConcurrency || 4) <= 4 || /lowpower=1/.test(location.search) || (window.matchMedia?.('(pointer: coarse)').matches && !/lowpower=0/.test(location.search));
 
@@ -204,7 +207,8 @@ function toggleDrawer(name) {
   if (openDrawer === 'storms') PN.renderStormOps(true);
   if (openDrawer === 'sky') PN.renderSky();
   if (openDrawer === 'intel') PN.renderIntel();
-  if (openDrawer === 'live') PN.renderLive();
+  if (openDrawer === 'live') PN.renderLive(); else PN.stopLive(); // no hidden video keeps streaming
+  if (openDrawer === 'map') PL.renderMapPanel($('#mapPanel'));
   if (openDrawer === 'log') PN.renderLog();
   if (openDrawer === 'layers') PN.renderLayers();
   if (openDrawer === 'find') { renderFind(); setTimeout(() => $('#findInput').focus(), 50); }
@@ -402,7 +406,7 @@ function diagText() {
   const views = ['A', 'B', 'C'].filter((s) => panes[s]).map((s) => `${s}:${panes[s].kind} ${n(panes[s].view.drawMs)} ms/frame`).join(' · ');
   const layers = Object.entries(S.geLayers).filter(([, on]) => on).map(([id]) => `${id} ${S.data.layers[id]?.items?.length ?? '…'}`).join(', ');
   const feeds = Object.entries(S.status).map(([k, v]) => `${k}: ${v.state}${v.n !== undefined ? ' ' + v.n : ''}${v.msg ? ' (' + String(v.msg).slice(0, 80) + ')' : ''}`).join('\n  ');
-  return `Zenith Ops 5.1.2 · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · assistant ${S.ai.mode}${S.ai.zadienUrl ? ' (Zadien set)' : ''}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}\n${checkText()}`;
+  return `Zenith Ops 5.3.1 · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · assistant ${S.ai.mode}${S.ai.zadienUrl ? ' (Zadien set)' : ''}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}\n${checkText()}`;
 }
 function renderDiag() { const el = $('#diag'); if (el) el.textContent = diagText(); }
 
@@ -480,7 +484,7 @@ function countryBelow(lat, lon) {
 
 function renderCard() {
   const e = selected(), card = $('#card');
-  if (!e) { card.hidden = true; return; }
+  if (!e) { card.hidden = true; if (cardMediaCtl) { cardMediaCtl.destroy(); cardMediaCtl = null; cardMediaKey = null; } return; }
   card.hidden = false;
   const key = S.sel.kind + ':' + S.sel.id;
   if (cardExtra.key !== key) cardExtra = { key, html: '' };
@@ -556,7 +560,6 @@ function renderCard() {
         + row('Position', fmtLatLon(e.lat, e.lon)) + row('From you', fromYou(e)) + (e.circleKm ? row('Radius', `${Math.round(e.circleKm)} km`) : '') + (e.note ? row('Note', `<em>${esc(e.note)}</em>`) : '');
       const ref = e.raw?.reference || e.raw?.wikipedia_link || e.raw?.detailsUrl;
       if (ref) body += `<div class="links"><a target="_blank" rel="noopener" href="${esc(ref)}">Source / reference ↗</a></div>`;
-      if (e.cam) body += PN.camPlayer(e.raw);
       if (e.ref) body += `<div class="btns"><button data-act="goref">Open aircraft</button></div>`;
       body += `<div class="btns"><button data-act="recon">Visual recon</button></div>`;
       break;
@@ -629,6 +632,17 @@ function renderCard() {
         + (e.link ? `<div class="links"><a target="_blank" rel="noopener" href="${esc(e.link)}">CBAT report ↗</a></div>` : '');
       break;
     }
+    case 'mycam': {
+      sub = 'YOUR CAMERA · LINK SAVED ON THIS DEVICE';
+      body = row('Link', `<a target="_blank" rel="noopener" href="${esc(e.url)}">${esc(e.url.slice(0, 60))}</a>`) + row('Position', fmtLatLon(e.lat, e.lon)) + row('From you', fromYou(e));
+      break;
+    }
+    case 'place': {
+      title = esc(e.name || (e.pending ? 'Point on the map' : String(e.addr || 'Point on the map').split(',').slice(0, 2).join(',')));
+      sub = `PLACE${e.type ? ' · ' + esc(e.type).toUpperCase() : ''} · OPENSTREETMAP`;
+      body = PL.placeCardHtml(e, row);
+      break;
+    }
     case 'star': {
       sub = `STAR${e.con ? ' · ' + esc(e.con) : ''} · HIP ${esc(e.hip)}`;
       const rs = riseSetFor(e);
@@ -646,18 +660,34 @@ function renderCard() {
   body += Object.values(asyncCache[key] || {}).join('');
   const ar = arView();
   const views = `<div class="btns">
-    <button data-act="globe">Globe</button><button data-act="flat">Flat map</button><button data-act="ar">Find in sky</button>${Number.isFinite(e.lat) && ['aircraft', 'drone', 'ge', 'quake', 'storm', 'launch', 'event'].includes(e.kind) ? '<button data-act="city">City 3D</button>' : ''}
+    <button data-act="globe">Globe</button><button data-act="flat">Flat map</button><button data-act="ar">Find in sky</button>${Number.isFinite(e.lat) && ['aircraft', 'drone', 'ge', 'quake', 'storm', 'launch', 'event', 'area', 'fireball', 'place', 'mycam'].includes(e.kind) ? '<button data-act="city">City 3D</button>' : ''}
     ${ar && (e.kind === 'body' || e.kind === 'star') ? '<button data-act="align" title="Centre this object in the circle, then tap">Align compass</button>' : ''}
     </div>`;
   const live = ['sat', 'aircraft', 'drone', 'storm', 'quake', 'ge', 'jmoon', 'body', 'launch'].includes(e.kind);
-  card.innerHTML = `<div class="card-head"><div><div class="cs">${sub}</div><div class="ct">${title}</div></div>${live ? '<span class="live" title="Updates every second">Live</span>' : ''}<button class="x" data-act="close" title="Close (Esc)">✕</button></div>${body}${cardExtra.html}${views}`;
+  // the card text is rebuilt every second; the camera player sits in its own box and is only rebuilt when the selection
+  // changes (5.2 rebuilt it every second, so no stream could ever start)
+  if (!card.querySelector(':scope > .card-main')) card.innerHTML = '<div class="card-main"></div><div class="card-media"></div><div class="card-foot"></div>';
+  card.querySelector(':scope > .card-main').innerHTML = `<div class="card-head"><div><div class="cs">${sub}</div><div class="ct">${title}</div></div>${live ? '<span class="live" title="Updates every second">Live</span>' : ''}<button class="x" data-act="close" title="Close (Esc)">✕</button></div>${body}`;
+  card.querySelector(':scope > .card-foot').innerHTML = `${cardExtra.html}${views}`;
+  const mk = e.cam && e.raw ? key : null;
+  if (mk !== cardMediaKey) {
+    cardMediaCtl?.destroy(); cardMediaCtl = null; cardMediaKey = mk;
+    const m = card.querySelector(':scope > .card-media'); m.innerHTML = '';
+    if (mk) cardMediaCtl = LIVE.mountPlayer(m, LIVE.feedSource(e.raw), { name: e.name, page: e.raw.detailsUrl || e.raw.reference, source: e.raw.source || e.raw.provider || '' });
+  }
 }
+let cardMediaKey = null, cardMediaCtl = null;
+function setObserverAt(lat, lon) { S.manualLocation = { lat, lon }; saveSettings(); applyLocation({ lat, lon, alt: 0, src: 'manual' }); toast(`Your location set to ${fmtLatLon(lat, lon)} (GPS off; Setup → Location → GPS to go back)`); }
 
 document.addEventListener('click', async (ev) => {
   const act = ev.target?.dataset?.act; if (!act || !ev.target.closest('#card, #drawer-storms')) return;
   const e = selected();
   if (act === 'close') select(null);
   else if (act === 'globe' || act === 'flat' || act === 'ar' || act === 'city') showIn(act);
+  else if (act === 'near' && e) { ev.preventDefault(); await PL.loadNearby(ev.target.dataset.cat, e.lat, e.lon); renderCard(); }
+  else if (act === 'nearsel') { ev.preventDefault(); const id = ev.target.dataset.id; select('place', id); focusOn('place', id); PL.placeSelected(selected()); }
+  else if (act === 'nearclear') { ev.preventDefault(); PL.clearNearby(); renderCard(); }
+  else if (act === 'sethere' && e) setObserverAt(e.lat, e.lon);
   else if (act === 'stormops') toggleDrawer('storms');
   else if (act === 'goref' && e?.ref) { select(e.ref.kind, e.ref.id); }
   else if (act === 'evref' && e?.ref) { select(e.ref[0], e.ref[1]); focusOn(e.ref[0], e.ref[1]); }
@@ -841,6 +871,16 @@ async function boot() {
   log('Zenith Ops started: Zenith AR + Akvan Storm Ops + GodsEye layers');
   setInterval(loadStorms, 10 * 60e3); setInterval(loadQuakes, 5 * 60e3); setInterval(() => loadSatellites(S.satGroup), 6 * 3600e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAircraft(true); else clearTimeout(acTimer); });
-  window.ZOPS = { S, select, focusOn, setView, toast, loadLayer: GE.loadLayer, RID, arView, panes, setArMode, setWxMode, loadEvents, loadWxGrid, aiAsk, NAVIGATOR, toggleAi }; // handy for debugging / tests
+  // open a view at a place (Location map → City 3D / Globe), make a point your location, read the Location map centre
+  const openAt = (kind, lat, lon) => {
+    if (S.god) setGod(false);
+    if (![S.paneA, S.split ? S.paneB : null].includes(kind)) setView('A', kind);
+    for (const p of Object.values(panes)) if (p && p.kind === kind) p.view.centerOn(lat, lon, kind === 'globe' ? 3 : 8);
+  };
+  const setObserver = setObserverAt;
+  const locCenter = () => { const b = viewBox(); return b ? { lat: (b.s + b.n) / 2, lon: norm180((b.w + b.e) / 2) } : null; };
+  window.ZOPS = { S, select, selected, focusOn, setView, toast, loadLayer: GE.loadLayer, RID, arView, panes, setArMode, setWxMode, loadEvents, loadWxGrid, aiAsk, NAVIGATOR, toggleAi, openAt, setObserver, locCenter, emit }; // also used by the views and tests
+  window.addEventListener('zops:mycams', () => { if (S.geLayers.cctv) GE.loadLayer('cctv'); });
+  PL.bindMapPanel($('#mapPanel'), () => { for (const p of Object.values(panes)) if (p) p.view.dirty = true; });
 }
 boot();

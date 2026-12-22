@@ -14,7 +14,7 @@ const defaults = {
   manualLocation: null,    // {lat, lon} chosen by the user
   geLayers: {},            // GodsEye layer toggles
   flatProj: 'mercator',    // 'mercator' (tiles) | 'equirect'
-  base: 'vector',          // 'vector' | 'satellite'
+  base: 'dark',            // base map on the globe, flat map and City 3D ground: hud | dark | streets | light | satellite | hybrid | topo | osm
   overlays: { radar: false, viirs: false },
   viirsDate: null,
   shader: 'DEFAULT',
@@ -22,11 +22,13 @@ const defaults = {
   aisKey: '',
   arRegion: 'hemisphere',  // Zenith "sky loading region": full | hemisphere | facing | cone
   lm: 5.5,                 // limiting magnitude for meteor rates
-  keys: { youtube: '', guardian: '', firebaseUrl: '', cacheSecret: '' }, // optional GodsEye keys (local only)
+  keys: { youtube: '', guardian: '', firebaseUrl: '', cacheSecret: '' }, // optional keys (stored on this device only)
   cityRadius: 500,         // CITY 3D load radius (m)
   arMode: 'camera',        // AR projection: camera (perspective) | fisheye (whole sky) | pano (360° strip)
   wxMode: null,            // weather overlay field on the maps (null = off)
-  cityTraffic: true,       // CITY 3D simulated traffic particles
+  cityTrafficSim: false,   // CITY 3D simulated (NOT live) traffic particles — off unless you turn it on (5.3)
+  city3d: null,            // CITY 3D building parameters (null = defaults)
+  myCams: [],              // live cameras you added by link: { id, name, url, lat?, lon? }
   ai: { mode: 'auto', zadienUrl: '', zadienToken: '', zadienKind: 'auto', zadienModel: '', localUrl: 'http://127.0.0.1:11434', localModel: '' }, // assistant brains
 };
 
@@ -35,7 +37,7 @@ function load() {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      return { ...defaults, ...s, layers: { ...defaults.layers, ...(s.layers || {}) }, keys: { ...defaults.keys, ...(s.keys || {}) }, ai: { ...defaults.ai, ...(s.ai || {}) } };
+      return { ...defaults, ...s, layers: { ...defaults.layers, ...(s.layers || {}) }, keys: { ...defaults.keys, ...(s.keys || {}) }, ai: { ...defaults.ai, ...(s.ai || {}) }, base: s.base === 'vector' || !s.base ? 'dark' : s.base, myCams: Array.isArray(s.myCams) ? s.myCams : [] };
     }
   } catch (_) { /* storage blocked */ }
   return JSON.parse(JSON.stringify(defaults));
@@ -53,7 +55,7 @@ export const S = {
 };
 
 export function saveSettings() {
-  const keys = ['paneA', 'paneB', 'paneC', 'split', 'god', 'godPrev', 'layers', 'satGroup', 'starMag', 'fovV', 'headingOffset', 'utc', 'manualLocation', 'geLayers', 'flatProj', 'base', 'overlays', 'viirsDate', 'shader', 'flightFilter', 'aisKey', 'arRegion', 'lm', 'keys', 'cityRadius', 'cityTraffic', 'arMode', 'wxMode', 'ai'];
+  const keys = ['paneA', 'paneB', 'paneC', 'split', 'god', 'godPrev', 'layers', 'satGroup', 'starMag', 'fovV', 'headingOffset', 'utc', 'manualLocation', 'geLayers', 'flatProj', 'base', 'overlays', 'viirsDate', 'shader', 'flightFilter', 'aisKey', 'arRegion', 'lm', 'keys', 'cityRadius', 'cityTrafficSim', 'arMode', 'wxMode', 'ai', 'city3d', 'myCams'];
   const o = {};
   keys.forEach((k) => (o[k] = S[k]));
   if (o.ai) { o.ai = { ...o.ai }; delete o.ai._kind; delete o.ai._kindFor; }
@@ -106,6 +108,8 @@ export function findEntity(kind, id) {
     case 'jmoon': return (d.jmoons || []).find((x) => x.id === id) || null;
     case 'event': return (d.events || []).find((x) => x.id === id) || null;
     case 'transient': return (S.stellar?.transients || []).find((x) => x.id === id) || null;
+    case 'mycam': { const c = (S.myCams || []).find((x) => x.id === id); return c && Number.isFinite(c.lat) ? { kind: 'mycam', id: c.id, name: c.name, lat: c.lat, lon: c.lon, cam: true, raw: { id: c.id, name: c.name, videoUrl: c.url, provider: 'Added by you' }, url: c.url } : null; }
+    case 'place': return [...(d.places || []), ...(d.nearby?.items || [])].find((x) => x.id === id) || null;
     default: return null;
   }
 }

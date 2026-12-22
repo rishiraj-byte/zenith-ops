@@ -216,7 +216,7 @@ with sync_playwright() as p:
     page.evaluate("ZOPS.setView('A', 'city')"); page.wait_for_timeout(4500)
     cv = page.evaluate("(() => { const v = ZOPS.panes.A.view; return { b: v.data?.buildings.length || 0, st: v.status, cams: !!document.querySelector('.city-cams') }; })()")
     check('CITY 3D loads buildings even when the first Overpass server is overloaded', cv['b'] == 49 and 'overpass-api.de' in cv['st'], cv['st'][:140])
-    check('Overpass queried with POST, busy mirror tried first then the next', op_calls and op_calls[0] == ('POST', 'overpass.private.coffee') and ('POST', 'overpass-api.de') in op_calls, str(op_calls))
+    check('Overpass queried with POST on every mirror at once (5.3: first valid answer wins)', len({h for m, h in op_calls if m == 'POST'}) >= 3 and ('POST', 'overpass-api.de') in op_calls, str(op_calls))
     check('nearby public cameras strip in CITY 3D', cv['cams'])
     page.screenshot(path=f'{OUT}/v5_08_city.png')
     before = page.evaluate("(() => { const v = ZOPS.panes.A.view; return [v.center.lat, v.center.lon]; })()")

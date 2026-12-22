@@ -9,7 +9,7 @@ import { ALL_CITIES as CITIES } from './ge/constants/cities.js';
 export const TILE = {
   esri: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   esriRef: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-  viirs: (date) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+  viirs: (date) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
 };
 export const RAINVIEWER = 'https://api.rainviewer.com/public/weather-maps.json';
 export const GDACS_TC_MAP = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventtypes=TC';
