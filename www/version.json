@@ -1,0 +1,59 @@
+{
+ "app": "zenith-ops",
+ "version": "5.4.0",
+ "code": 14,
+ "files": {
+  "app.js": {
+   "h": "147d2005ba557a70ee5ceac0c9832dbbddee2fd4d12692520e6fbf536e4da8f6",
+   "s": 592120
+  },
+  "data/osmMilitarySites.json": {
+   "h": "ca0ecfb170fca097c888611f0f4a34e87c6eb1ac5a4350cd47e87b1a7e3635fd",
+   "s": 1515662
+  },
+  "data/satellite-active.json": {
+   "h": "38286497add184f3bbd131ab4828f58204de8e93df6d118f008c89465b04f680",
+   "s": 3757111
+  },
+  "index.html": {
+   "h": "6d0e131f5ddd94266ae9888ba23ee9e6f033e45c40a7376f2f33de699bb865b6",
+   "s": 24375
+  },
+  "lib/d3-array.min.js": {
+   "h": "80aa70d0cd17dabddf6d056494ea17926a45a69da8b7850220aace331bad671d",
+   "s": 17204
+  },
+  "lib/d3-geo.min.js": {
+   "h": "23e574f1e8d4716d622bce45356a379b66a277162b145f5f147e4c8daefb73d2",
+   "s": 36329
+  },
+  "lib/hls.light.min.js": {
+   "h": "9467b9a3278bce740773e59423409a02fbcbb8dc668371f17198b18c2a1ab336",
+   "s": 353698
+  },
+  "lib/satellite.min.js": {
+   "h": "14488fc910920924e6616f07f950ba307586e08fbb837407d8fe04c939b2059f",
+   "s": 24059
+  },
+  "lib/topojson-client.min.js": {
+   "h": "25cd02ae486cc5063e0215a4e4cfb15de83700c87ac48bac4d57dc6aaf3ebb89",
+   "s": 7169
+  },
+  "manifests/cctv-verified.json": {
+   "h": "53839acd994c2d7fe70048eb3db17a43285056e91bf60fe70ac72300a0ee00d8",
+   "s": 3825489
+  },
+  "manifests/intel-wire.json": {
+   "h": "f3998d4dc0a5a737e13bb6efe65076d6381eaa227dc66bea30422846581fde34",
+   "s": 46579
+  },
+  "manifests/maritime-ports.json": {
+   "h": "94e545a7de30df59bf3530eee316a27eaf8ba7994a66e90bbfcf4db69ecc8364",
+   "s": 2349935
+  },
+  "style.css": {
+   "h": "01178a5a142c9ba8bce230e1b59bde98f2a4a43a2eb14477c8831f1cf72c928b",
+   "s": 45634
+  }
+ }
+}

@@ -4,6 +4,7 @@ take a previously built APK, replace assets/www with the current www/, set versi
 AndroidManifest.xml, zip-align, and sign with APK Signature Scheme v2 (minSdk 24 → v2 is all Android needs).
 
 usage: ZOPS_KEY_PEM=key.pem ZOPS_CERT_PEM=cert.pem python3 -I tools/apk_asset_swap.py OLD.apk www/ NEW.apk VERSION_CODE VERSION_NAME
+ZOPS_DEX=classes.dex also replaces the compiled Java, ZOPS_RES=android/app/src/main/res the launcher icons.
 (The key and certificate come from android/keys/zenithops.jks; never commit them.)"""
 import hashlib, io, os, struct, sys, zipfile
 from cryptography.hazmat.primitives import hashes, serialization
@@ -56,13 +57,15 @@ for root, _, fs in os.walk(www):
         full = os.path.join(root, f); files['assets/www/' + os.path.relpath(full, www).replace(os.sep, '/')] = full
 buf = io.BytesIO(); out = zipfile.ZipFile(buf, 'w')
 def add(name, data, stored):
-    zi = zipfile.ZipInfo(name, date_time=(2026, 12, 22, 0, 0, 0)); zi.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+    zi = zipfile.ZipInfo(name, date_time=(2026, 12, 23, 0, 0, 0)); zi.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
     zi.create_system = 0; zi.external_attr = 0; out.writestr(zi, data, compresslevel=9 if not stored else None)
 for zi in src.infolist():
     n = zi.filename
     if n.startswith('META-INF/') or n.startswith('assets/www/'): continue
     data = src.read(n)
     if n == 'AndroidManifest.xml': data = patch_manifest(data)
+    if n == 'classes.dex' and os.environ.get('ZOPS_DEX'): data = open(os.environ['ZOPS_DEX'], 'rb').read()
+    if n.endswith('/ic_launcher.png') and os.environ.get('ZOPS_RES'): data = open(os.path.join(os.environ['ZOPS_RES'], n.split('/')[1].replace('-v4', ''), 'ic_launcher.png'), 'rb').read()
     add(n, data, zi.compress_type == zipfile.ZIP_STORED)
 for n in sorted(files):
     with open(files[n], 'rb') as fh: add(n, fh.read(), n.endswith(('.png', '.jpg', '.webp')))

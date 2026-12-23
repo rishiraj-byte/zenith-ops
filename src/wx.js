@@ -181,10 +181,10 @@ function drawIsobars(ctx, proj, tf, isGlobe, center) {
       }
     }
     ctx.stroke();
-    if (labelAt) { ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(String(lev), labelAt[0] + 3, labelAt[1] - 3); }
+    if (labelAt) { ctx.font = '10px Saira Semi Condensed, system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(String(lev), labelAt[0] + 3, labelAt[1] - 3); }
   }
   // highs and lows on the original grid
-  ctx.font = '700 15px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.font = '700 15px Saira Semi Condensed, system-ui, sans-serif'; ctx.textAlign = 'center';
   for (let j = 1; j < G.ny - 1; j++) for (let i = 1; i < G.nx - 1; i++) {
     const v = G.p[Math.floor(tf) * N + j * G.nx + i]; if (!Number.isFinite(v)) continue;
     let max = true, min = true;
@@ -192,7 +192,7 @@ function drawIsobars(ctx, proj, tf, isGlobe, center) {
     if (!max && !min) continue;
     const p = P(wrap(G.lons[i]), G.lats[j]); if (!p) continue;
     ctx.fillStyle = max ? '#5ab0ff' : '#ff5a6e'; ctx.fillText(max ? 'H' : 'L', p[0], p[1]);
-    ctx.font = '10px ui-monospace, monospace'; ctx.fillText(Math.round(v), p[0], p[1] + 12); ctx.font = '700 15px ui-monospace, monospace';
+    ctx.font = '10px Saira Semi Condensed, system-ui, sans-serif'; ctx.fillText(Math.round(v), p[0], p[1] + 12); ctx.font = '700 15px Saira Semi Condensed, system-ui, sans-serif';
   }
   ctx.textAlign = 'left';
 }

@@ -7,10 +7,10 @@ browser CORS (allow-listed hosts only), then opens it in a Chrome/Chromium/Edge 
 
   python3 zenith_ops.py                 # start + open window
   python3 zenith_ops.py --no-browser    # just serve
-  python3 zenith_ops.py --port 8787
+  python3 zenith_ops.py --port 8890
   python3 zenith_ops.py --safe-graphics # app window without GPU acceleration (if the screen flickers or colours break)
 """
-import argparse, http.server, ipaddress, json, os, shutil, socket, socketserver, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import argparse, http.server, ipaddress, os, shutil, socket, socketserver, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = next((p for p in (os.path.join(HERE, 'www'), os.path.join(HERE, '..', 'www')) if os.path.isfile(os.path.join(p, 'index.html'))), None)
@@ -33,7 +33,6 @@ ALLOWED_HOSTS = {
     'www.youtube.com', 'tiles.openfreemap.org', 'photon.komoot.io',  # v5.3: YouTube @handle → channel, vector tiles, search
 }
 MAX_BYTES = 40 * 1024 * 1024
-AI_MAX = 4 * 1024 * 1024  # assistant replies / requests
 _CGNAT = ipaddress.ip_network('100.64.0.0/10')  # Tailscale addresses
 
 
@@ -44,25 +43,22 @@ def _private_ip(ip):
     return a.is_loopback or a.is_private or a.is_link_local or (a.version == 4 and a in _CGNAT)
 
 
-def local_ai_host(host):
-    """The assistant relay only talks to this PC, the home network or Tailscale: the name must look local AND
-    every address it resolves to must be loopback / private / link-local / Tailscale (100.64.0.0/10)."""
-    h = (host or '').strip('[]').lower()
-    if not h:
-        return False
-    try:
-        ipaddress.ip_address(h)
-        return _private_ip(h)
-    except ValueError:
-        pass
-    if not (h == 'localhost' or '.' not in h or h.endswith(('.ts.net', '.local', '.lan', '.home.arpa', '.internal'))):
-        return False
-    try:
-        addrs = {ai[4][0] for ai in socket.getaddrinfo(h, None)}
-    except OSError:
-        return False
-    return bool(addrs) and all(_private_ip(a.split('%')[0]) for a in addrs)
-VERSION = '5.3.1'
+VERSION = '5.4.0'
+
+
+def _load_addon():
+    """An installer may ship an add-on next to this file (none in the public build)."""
+    f = os.path.join(HERE, 'zops_addon.py')
+    if not os.path.isfile(f):
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('zops_addon', f)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ADDON = _load_addon()
 MEDIA_TOKEN = __import__('secrets').token_urlsafe(18)  # per run: only the app page knows it, so other sites can't use /media
 MEDIA_TYPES = ('application/vnd.apple.mpegurl', 'application/x-mpegurl', 'audio/mpegurl', 'audio/x-mpegurl', 'video/', 'audio/', 'image/', 'application/octet-stream', 'binary/octet-stream', 'text/plain')
 MEDIA_MAX = 25 * 1024 * 1024
@@ -106,8 +102,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
-        if self.path == '/ai':
-            return self.ai_relay()
+        if ADDON and self.path in ADDON.PATHS:
+            return ADDON.post(self)
         self.send_error(404)
 
     def _reply(self, status, body, ctype='text/plain; charset=utf-8', own=True):
@@ -121,59 +117,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def ai_relay(self):
-        """Zadien / Ollama relay: the page can't call http://<local AI> itself (CORS), so this forwards one JSON
-        request. Only this app's own page may use it (custom header + same Host/Origin), and only to local hosts."""
-        port = self.server.server_address[1]
-        own = {f'127.0.0.1:{port}', f'localhost:{port}'}
-        origin = self.headers.get('Origin')
-        if (self.client_address[0] != '127.0.0.1' or self.headers.get('X-Zops') != '1' or self.headers.get('Host') not in own
-                or (origin and urllib.parse.urlsplit(origin).netloc not in own)):
-            return self._reply(403, 'forbidden')
-        try:
-            n = int(self.headers.get('Content-Length') or 0)
-            if n > AI_MAX:
-                return self._reply(413, 'request too large')
-            job = json.loads(self.rfile.read(n) or b'{}')
-            url, method = str(job.get('url') or ''), str(job.get('method') or 'GET').upper()
-            body, hdrs = job.get('body'), job.get('headers') or {}
-            timeout = max(3, min(int(job.get('timeout') or 120), 300))
-        except (ValueError, TypeError):
-            return self._reply(400, 'bad request')
-        parts = urllib.parse.urlsplit(url)
-        if parts.scheme not in ('http', 'https') or method not in ('GET', 'POST') or not local_ai_host(parts.hostname):
-            return self._reply(403, 'only addresses on this PC, your home network or Tailscale are allowed')
-        headers = {'User-Agent': UA, 'Accept': 'application/json, text/plain, */*'}
-        for k, v in (hdrs.items() if isinstance(hdrs, dict) else []):
-            if str(k).lower() in ('authorization', 'content-type', 'accept', 'x-api-key') or str(k).lower().startswith('x-zadien'):
-                headers[str(k)] = str(v)
-        data = body.encode() if isinstance(body, str) else None
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # local AI never goes through a proxy
-        try:
-            with opener.open(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=timeout) as r:
-                out = r.read(AI_MAX + 1)
-                if len(out) > AI_MAX:
-                    return self._reply(502, 'reply too large')
-                return self._reply(r.status, out, r.headers.get('Content-Type', 'application/json'), own=False)
-        except urllib.error.HTTPError as e:
-            try:
-                txt = e.read(4096)
-            except Exception:
-                txt = b''
-            return self._reply(e.code, txt or str(e.reason), own=False)
-        except Exception as e:  # refused, timeout, DNS...
-            reason = getattr(e, 'reason', e)
-            msg = ('not reachable (connection refused: is the server running?)' if isinstance(reason, ConnectionRefusedError)
-                   else 'no answer in time' if isinstance(reason, (socket.timeout, TimeoutError))
-                   else f'not reachable ({type(reason).__name__}: {reason})')
-            try:
-                return self._reply(502, msg)
-            except OSError:
-                pass
-
     def index(self):
         with open(os.path.join(WWW, 'index.html'), 'rb') as f:
-            html = f.read().replace(b'<script src="lib/d3-array.min.js">', (f'<script>window.ZOPS_PC=true;window.ZOPS_MEDIA="{MEDIA_TOKEN}"</script>\n<script src="lib/d3-array.min.js">').encode(), 1)
+            html = f.read().replace(b'<script src="boot.js">', (f'<script>window.ZOPS_PC=true;window.ZOPS_MEDIA="{MEDIA_TOKEN}"</script>\n<script src="boot.js">').encode(), 1)
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(html)))
@@ -319,7 +265,7 @@ def main():
     except Exception:
         pass
     ap = argparse.ArgumentParser(description='Zenith Ops desktop launcher')
-    ap.add_argument('--port', type=int, default=8787)
+    ap.add_argument('--port', type=int, default=8890)
     ap.add_argument('--no-browser', action='store_true')
     ap.add_argument('--safe-graphics', action='store_true', help='open the window without GPU acceleration (close other Zenith Ops windows first)')
     a = ap.parse_args()

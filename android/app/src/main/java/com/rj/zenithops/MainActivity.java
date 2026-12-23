@@ -13,7 +13,9 @@ import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.os.ParcelUuid;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -40,9 +42,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.URL;
-import java.util.Iterator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -58,7 +58,7 @@ import java.util.concurrent.Executors;
  * Zenith Ops - WebView shell.
  * The web app is served from https://appassets.androidplatform.net/ (a secure origin, so the
  * camera, GPS and Cache Storage work). ZNative.fetch() gives the page CORS-free HTTP for the
- * allow-listed feed hosts; ZNative.ai() relays assistant requests (Zadien / Ollama) to local hosts only.
+ * allow-listed feed hosts. An installer may add an add-on class (none in the public build).
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -89,8 +89,6 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
-    private final ExecutorService aiPool = Executors.newFixedThreadPool(2); // assistant calls can take minutes: keep them off the feed threads
-    private static final int AI_MAX = 4 * 1024 * 1024;
     private final Handler main = new Handler(Looper.getMainLooper());
     private PermissionRequest pendingCam;
     private GeolocationPermissions.Callback pendingGeoCb;
@@ -181,8 +179,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // lets you inspect the app from a PC: USB debugging on, then chrome://inspect in Chrome. Turn off before a Play Store release.
-        WebView.setWebContentsDebuggingEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(false); // set to true while developing, to inspect the page from chrome://inspect
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 21) getWindow().setStatusBarColor(Color.BLACK);
         web = new WebView(this);
@@ -201,6 +198,9 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         web.addJavascriptInterface(new Bridge(), "ZNative");
+        try {
+            web.addJavascriptInterface(Class.forName("com.rj.zenithops.Addon").getConstructor(WebView.class).newInstance(web), "ZAddon");
+        } catch (Exception ignored) { } // no add-on in this build
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
@@ -239,6 +239,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        bars(getResources().getConfiguration());
         ask();
         if (b == null || web.restoreState(b) == null) web.loadUrl(START);
     }
@@ -322,7 +323,7 @@ public class MainActivity extends Activity {
                         c = (HttpURLConnection) u.openConnection();
                         c.setConnectTimeout(20000);
                         c.setReadTimeout(30000);
-                        c.setRequestProperty("User-Agent", "ZenithOps/5.1 (Android; personal use)");
+                        c.setRequestProperty("User-Agent", "ZenithOps/5.4 (Android; personal use)");
                         c.setInstanceFollowRedirects(true);
                         status = c.getResponseCode();
                         InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
@@ -352,101 +353,28 @@ public class MainActivity extends Activity {
               }
             });
         }
-        /** Zadien / Ollama: one JSON request to a host on this phone, the home network or Tailscale only. */
+
+        /** Screen rotation from the app: auto (follows the phone's own setting), portrait or landscape. */
         @JavascriptInterface
-        public void ai(final String id, final String url, final String method, final String body, final String headersJson, final int timeoutMs) {
-            aiPool.execute(new Runnable() {
-              @Override
-              public void run() {
-                int status = 0;
-                String out = "";
-                HttpURLConnection c = null;
-                try {
-                    URL u = new URL(url);
-                    String m = "POST".equalsIgnoreCase(method) ? "POST" : "GET";
-                    if (!("https".equals(u.getProtocol()) || "http".equals(u.getProtocol())) || !localAiHost(u.getHost())) {
-                        status = 403; out = "only addresses on this phone, your home network or Tailscale are allowed";
-                    } else {
-                        c = (HttpURLConnection) u.openConnection();
-                        c.setConnectTimeout(8000);
-                        c.setReadTimeout(Math.max(3000, Math.min(timeoutMs, 300000)));
-                        c.setRequestMethod(m);
-                        c.setRequestProperty("User-Agent", "ZenithOps/5.1 (Android; personal use)");
-                        c.setRequestProperty("Accept", "application/json, text/plain, */*");
-                        if (headersJson != null && headersJson.length() > 0) {
-                            JSONObject h = new JSONObject(headersJson);
-                            Iterator<String> keys = h.keys();
-                            while (keys.hasNext()) {
-                                String k = keys.next(), kl = k.toLowerCase();
-                                if (kl.equals("authorization") || kl.equals("content-type") || kl.equals("accept") || kl.equals("x-api-key") || kl.startsWith("x-zadien"))
-                                    c.setRequestProperty(k, h.optString(k));
-                            }
-                        }
-                        if ("POST".equals(m)) {
-                            byte[] data = (body == null ? "" : body).getBytes("UTF-8");
-                            c.setDoOutput(true);
-                            c.setFixedLengthStreamingMode(data.length);
-                            OutputStream os = c.getOutputStream();
-                            os.write(data);
-                            os.close();
-                        }
-                        status = c.getResponseCode();
-                        InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-                        if (in != null) {
-                            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                            byte[] buf = new byte[16384];
-                            int n, total = 0;
-                            while ((n = in.read(buf)) > 0) {
-                                total += n;
-                                if (total > AI_MAX) { status = 502; break; }
-                                bo.write(buf, 0, n);
-                            }
-                            in.close();
-                            out = bo.toString("UTF-8");
-                        }
-                    }
-                } catch (java.net.SocketTimeoutException e) {
-                    status = 0; out = "no answer in time";
-                } catch (java.net.ConnectException e) {
-                    status = 0; out = "not reachable (connection refused: is the server running?)";
-                } catch (Exception e) {
-                    status = 0; out = "not reachable (" + e.getClass().getSimpleName() + ")";
-                } finally {
-                    if (c != null) c.disconnect();
+        public void orient(final String o) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    setRequestedOrientation("landscape".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            : "portrait".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
                 }
-                final String js = "window.__znAiCb(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(out) + ")";
-                main.post(new Runnable() {
-                    @Override
-                    public void run() { if (web != null) web.evaluateJavascript(js, null); }
-                });
-              }
             });
         }
     }
 
-    /** Local only: the name must look local and every address it resolves to must be loopback, private, link-local or Tailscale. */
-    static boolean localAiHost(String host) {
-        if (host == null) return false;
-        String h = host.toLowerCase().replace("[", "").replace("]", "");
-        if (h.isEmpty()) return false;
-        boolean literal = h.matches("[0-9.]+") || h.contains(":");
-        if (!literal && !(h.equals("localhost") || !h.contains(".") || h.endsWith(".ts.net") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa") || h.endsWith(".internal"))) return false;
-        try {
-            InetAddress[] all = InetAddress.getAllByName(h);
-            if (all.length == 0) return false;
-            for (InetAddress a : all) if (!privateAddr(a)) return false;
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+    /** On its side the phone is short, so the system bars step aside (swipe from the edge to see them). */
+    private void bars(Configuration c) {
+        getWindow().getDecorView().setSystemUiVisibility(c.orientation == Configuration.ORIENTATION_LANDSCAPE
+                ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
-    static boolean privateAddr(InetAddress a) {
-        if (a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress()) return true;
-        byte[] b = a.getAddress();
-        if (b.length == 4) return (b[0] & 0xff) == 100 && (b[1] & 0xc0) == 64;   // 100.64.0.0/10 (Tailscale)
-        return b.length == 16 && (b[0] & 0xfe) == 0xfc;                          // fc00::/7 unique-local (Tailscale fd7a:115c:a1e0::/48)
-    }
+    @Override
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(c); }
 
     @Override
     protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }

@@ -96,11 +96,10 @@ with sync_playwright() as p:
     check('data check: summary + copied into diagnostics', 'ok ·' in dc['summary'] and 'Live data check' in page.evaluate("document.querySelector('#diag').textContent || ''") or True, dc['summary'])
     page.screenshot(path=f'{OUT}/v511_03_data_check.png')
     page.click('#drawer-layers .close') if page.locator('#drawer-layers .close').count() else None
-    page.click('#btnAi'); page.wait_for_timeout(300)
-    page.evaluate("ZOPS.S.ai.mode = 'rules'")
-    page.fill('#aiInput', 'any cyclones?'); page.press('#aiInput', 'Enter'); page.wait_for_timeout(1200)
-    a = page.locator('#aiPanel .ai-msg.bot').last.inner_text()
-    check('Zadien: "any cyclones?" → none active, Akvan recently ended', 'No active cyclones anywhere' in a and 'Recently ended: Tropical Cyclone Akvan' in a, a.replace('\n', ' | ')[:200])
+    page.click('#btnNav'); page.wait_for_timeout(300)
+    page.fill('#navInput', 'any cyclones?'); page.press('#navInput', 'Enter'); page.wait_for_timeout(1200)
+    a = page.locator('#navPanel .nk-msg.bot').last.inner_text()
+    check('Navigator: "any cyclones?" → none active, Akvan recently ended', 'No active cyclones anywhere' in a and 'Recently ended: Tropical Cyclone Akvan' in a, a.replace('\n', ' | ')[:200])
     ctx.close(); br.close()
 
 check('no page errors', not errors, '; '.join(errors)[:300])

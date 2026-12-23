@@ -154,12 +154,12 @@ export class MeteorWatch {
     if (f && performance.now() - f.t < 4000) {
       const [a, b] = f.det.screen, al = 1 - (performance.now() - f.t) / 4000;
       ctx.strokeStyle = `rgba(125,211,252,${al})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      ctx.fillStyle = `rgba(255,255,255,${al})`; ctx.font = '600 12px ui-monospace, monospace';
+      ctx.fillStyle = `rgba(255,255,255,${al})`; ctx.font = '600 12px Saira Semi Condensed, system-ui, sans-serif';
       ctx.fillText(`☄ ${f.det.shower} ${f.det.lenDeg.toFixed(1)}°`, b[0] + 6, b[1] - 6);
     }
     const st = S.meteorWatch || {};
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(8, h - 46, 250, 22);
-    ctx.fillStyle = st.moving ? '#ffb74d' : '#7dd3fc'; ctx.font = '600 11px ui-monospace, monospace';
+    ctx.fillStyle = st.moving ? '#ffb74d' : '#7dd3fc'; ctx.font = '600 11px Saira Semi Condensed, system-ui, sans-serif';
     ctx.fillText(`☄ METEOR WATCH (EXPERIMENTAL) · ${st.moving ? 'HOLD STILL' : 'watching'} · ${S.meteorLog.length} logged`, 14, h - 31);
   }
 }

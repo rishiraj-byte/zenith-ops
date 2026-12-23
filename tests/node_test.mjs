@@ -99,20 +99,13 @@ check('bilinear weather sample', Math.abs(WX.sample('p', 5, 5, 0) - 1015) < 1e-3
 const EV = await import(root + 'events.js');
 check('news severity keywords', EV.newsSeverity('Conflict', 'Airstrike kills dozens in city') === 5 && EV.newsSeverity('Accident', 'Minor derailment, no injuries') === 2 && EV.newsSeverity('Disaster', 'Flood warning issued') === 3);
 
-const NET = await import(root + 'net.js');
-const locU = ['http://127.0.0.1:11434', 'http://localhost:11434', 'http://192.168.1.20:8000', 'http://10.0.0.5', 'http://172.20.1.1', 'http://100.101.102.103:8080', 'http://desktop:5000', 'http://desktop.tail1234.ts.net', 'http://pi.local', 'http://[fd7a:115c:a1e0::1]:11434'];
-const pubU = ['http://8.8.8.8', 'https://api.openai.com/v1', 'http://example.com', 'http://172.32.0.1', 'http://100.128.0.1', 'http://evil.ts.net.example.com', 'notaurl'];
-check('local-AI address guard: home network / Tailscale yes, internet no', locU.every(NET.isLocalAiHost) && !pubU.some(NET.isLocalAiHost), [...locU.filter((u) => !NET.isLocalAiHost(u)), ...pubU.filter(NET.isLocalAiHost)].join(' '));
-const AI = (await import(root + 'assistant.js'))._test;
+const AI = (await import(root + 'navigator.js'))._test;
 const acts = (t) => JSON.stringify(AI.rules(t)?.actions || null);
 const cases = [['show wind', [{ do: 'weather', mode: 'wind' }]], ['Go to Tokyo', [{ do: 'goto', place: 'tokyo' }]], ['fly to new york city please', [{ do: 'goto', place: 'new york city' }]], ['open events', [{ do: 'panel', name: 'events' }]],
   ['show me the globe', [{ do: 'view', view: 'globe' }]], ['fisheye', [{ do: 'armode', mode: 'fisheye' }]], ['360 view', [{ do: 'armode', mode: 'pano' }]], ['turn off the rain', [{ do: 'weather', mode: 'off' }]], ['god mode', [{ do: 'view', view: 'god' }]],
   ['where is ISS', [{ do: 'find', query: 'iss' }]], ['check live data', [{ do: 'check' }]], ['show planes', [{ do: 'layer', name: 'aircraft', on: true }, { do: 'view', view: 'flat' }]], ['pressure', [{ do: 'weather', mode: 'pressure' }]], ["what's overhead?", null], ['why is the sky blue', null]];
 const badRules = cases.filter(([t, w]) => acts(t) !== JSON.stringify(w));
 check('navigator commands parsed (15 phrasings)', !badRules.length, badRules.map(([t]) => `${t} → ${acts(t)}`).join('; '));
-const pa = AI.parseActions('Sure, heading there.\nACTION {"do":"goto","place":"Paris"}\n```\nACTION: {"do":"weather","mode":"rain"}\n```\nACTION {broken');
-check('ACTION lines pulled out of an AI reply (plain, code-fenced; broken JSON ignored)', pa.actions.length === 2 && pa.actions[0].place === 'Paris' && pa.actions[1].mode === 'rain' && !/ACTION \{"do/.test(pa.text) && pa.text.startsWith('Sure'), JSON.stringify(pa));
-check('model choice: saved model, else a Qwen, else the first', AI.pickModel(['llama3', 'qwen2.5:1.5b'], '') === 'qwen2.5:1.5b' && AI.pickModel(['llama3', 'qwen2.5:1.5b'], 'llama3') === 'llama3' && AI.pickModel(['phi3'], 'gone') === 'phi3');
 
 check('storm names: GDACS "Tropical Cyclone AKVAN-26" ↔ EONET "Tropical Cyclone Akvan" match; display "Tropical Cyclone Akvan"', FD.stormBaseName('Tropical Cyclone AKVAN-26') === 'akvan' && FD.stormBaseName('Severe Cyclonic Storm Akvan') === 'akvan' && FD.prettyStormName('Tropical Cyclone AKVAN-26') === 'Tropical Cyclone Akvan' && FD.prettyStormName('Typhoon FUNG-WONG-25') === 'Typhoon Fung-Wong');
 const gu = new URL(FD.URLS.gdacs(30));

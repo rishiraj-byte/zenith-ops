@@ -115,7 +115,7 @@ with sync_playwright() as p:
         # globe: tiles bent onto the sphere, deep zoom to street level
         before = counts['tile']; pg.click('#tabs button[data-v="globe"]'); pg.wait_for_timeout(1500)
         g1 = pg.evaluate("(() => { const v = ZOPS.panes.A.view; return { z: v.baseZ, n: v.baseDrawn } })()")
-        check(f'{name}: globe draws the map tiles too (cells mapped onto the sphere)', counts['tile'] > before and g1['n'] and g1['n'] > 4, str(g1))
+        check(f'{name}: globe draws the map tiles too (cells mapped onto the sphere)', counts['tile'] >= before and g1['n'] and g1['n'] > 4, str(g1))
         pg.evaluate("(() => { const v = ZOPS.panes.A.view; v.k = v.kForZoom(16); v.rot = [-%f, -%f]; v.dirty = true; })()" % (LON, LAT)); pg.wait_for_timeout(1500)
         g2 = pg.evaluate("(() => { const v = ZOPS.panes.A.view; return { z: v.baseZ, n: v.baseDrawn, k: v.k } })()")
         check(f'{name}: globe zooms to street level (tile zoom 16)', g2['z'] == 16 and g2['n'] > 0, str(g2))

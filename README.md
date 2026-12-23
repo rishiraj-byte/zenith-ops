@@ -3,20 +3,21 @@
 **A live situational-awareness console for the sky and the planet, as an Android app and an Ubuntu desktop app.**
 Zenith Ops merges three projects into one app with linked views: **Zenith AR** (AR sky, flights, satellites and drones),
 **Akvan** (a cyclone tracker) and **GodsEye** (open-source intelligence map layers). Select something in one view and it
-is selected in every view. **Zadien**, a built-in assistant, answers questions from the live data and drives the app
-("go to Tokyo", "show wind", "open events").
+is selected in every view. A built-in **Navigator** takes typed commands ("go to Tokyo", "show wind", "two views") and answers
+simple questions from the live data, on the device, with no AI.
 
 ![God mode: globe, flat map and AR sky together](docs/screenshots/god-mode.jpg)
 
-| Weather: pressure + isobars, 72 h slider | AR sky: fisheye whole-sky dome |
+| Flat map | Storm Ops: cyclones, live conditions, landfall |
 |---|---|
-| ![Pressure field with isobars](docs/screenshots/weather-pressure.jpg) | ![Fisheye AR sky](docs/screenshots/ar-fisheye.jpg) |
-| **Storm Ops: cyclones, live conditions, landfall** | **Zadien assistant driving the map** |
-| ![Storm Ops](docs/screenshots/storm-ops.jpg) | ![Zadien assistant](docs/screenshots/zadien-assistant.jpg) |
+| ![Flat map](docs/screenshots/flat-map.jpg) | ![Storm Ops](docs/screenshots/storm-ops.jpg) |
+| **AR sky: fisheye whole-sky dome** | **Phone on its side** |
+| ![Fisheye AR sky](docs/screenshots/ar-fisheye.jpg) | ![Phone landscape](docs/screenshots/phone-landscape.jpg) |
 
 <p align="center">
-  <img src="docs/screenshots/phone-ar.jpg" width="45%" alt="Phone: AR sky with the Moon">
-  <img src="docs/screenshots/phone-zadien.jpg" width="25%" alt="Phone: Zadien bottom sheet">
+  <img src="docs/screenshots/phone-globe.jpg" width="28%" alt="Phone: globe">
+  <img src="docs/screenshots/phone-settings.jpg" width="28%" alt="Phone: view settings with a filter">
+  <img src="docs/screenshots/phone-navigator.jpg" width="28%" alt="Phone: Navigator">
 </p>
 <sub>Screenshots are from the automated test runs, which use sample feed data.</sub>
 
@@ -26,7 +27,7 @@ is selected in every view. **Zadien**, a built-in assistant, answers questions f
 
 ```
 ZENITH OPS
-├── VIEWS ──── AR sky (camera · fisheye · 360°) · Flat map · Globe · City 3D · Split · God mode — all linked
+├── VIEWS ──── AR sky (camera · fisheye · 360°) · Flat map · Globe · City 3D · one, two or three at once, with or without God mode — all linked · portrait and landscape
 ├── MAPS ───── dark / street / light / satellite / hybrid / topo / OSM map ON the globe, the flat map and the City 3D ground — no API key
 │              zoom to street level · tap any spot → address · nearby hospitals, fuel, ATMs… · Google Maps / Directions / Street View links
 ├── AIR ────── every aircraft worldwide (live ADS-B around the map + OpenSky world snapshot), silhouettes by type, drones (BLE Remote ID)
@@ -38,35 +39,30 @@ ZENITH OPS
 ├── CITY 3D ── parametric OSM buildings (roof shapes, floors, colours) — vector tiles in ~0.3 s, full OSM detail after · tap a building for its data
 ├── LIVE ───── 18 news channels · 333 webcams re-checked live (22 Dec 2026) · any link you paste (YouTube, .m3u8, MJPEG, image, page) · auto-fallback when a stream ends
 ├── INTEL ──── area search ("what is inside Kolkata right now?"), camera wall, news wire
-├── ZADIEN ─── chat + navigator · brains: Zadien server → local AI (Ollama, e.g. Qwen) → built-in navigator
+├── NAVIGATOR ─ typed commands + answers from the app's own live data · on the device · no AI, no server
+├── UPDATES ── signed online updates from this repository: verified, applied at the next start, undone if a version does not start
 ├── DATA CHECK ─ one tap tests every feed on the device: answers? items? data age? second-source cross-checks
 └── PLATFORMS ─ Android (WebView + Java bridge: camera, GPS, BLE, CORS-free fetch) · Ubuntu (.deb, Python launcher)
 ```
 
-### Zadien, the assistant
-Tap **Zadien** at the top right.
-- **Plain commands run at once, no AI needed:** "go to Tokyo", "show wind", "turn off the rain", "open events",
-  "show the globe", "fisheye", "show planes", "where is ISS".
-- **Questions go to the brain you choose** under *Connections*. The app sends a compact picture of what is live right now:
-  time, location, view, selection, local weather, what is in the sky, nearest aircraft, storms, quakes, top events and
-  sky events.
-- **The AI can act.** A reply may end with `ACTION {"do":"goto","place":"Paris"}` and the app runs it. Allowed actions:
-  `goto`, `view`, `weather`, `panel`, `find`, `armode`, `layer`.
-- **Brains:** *Auto* tries Zadien (your own assistant server; OpenAI-style, Ollama-style or simple JSON API, detected
-  automatically), then a **local Ollama model** on the same device, then the built-in navigator.
-- **Local only:** the app talks only to the device itself, the home network or Tailscale. The PC launcher's `/ai` relay and
-  the Android bridge both check every address the host name resolves to.
+### Navigator
+Tap the compass at the top right and type: "go to Tokyo", "show wind", "turn off the rain", "open events", "two views",
+"landscape", "fisheye", "where is ISS", "what's overhead?", "any cyclones near me?". It is a command parser that runs on the
+device. It uses no AI, needs no server and sends nothing anywhere.
 
-Local AI on Android uses Ollama in Termux:
-```bash
-pkg install ollama
-ollama serve &
-ollama pull qwen2.5:1.5b     # or any model you already have
-```
-Then in Zenith Ops, open Zadien → Connections → Local AI → **Test + list models**.
+### Online updates
+From 5.4.0 on, installed apps (Android and PC) update themselves, so an installer is needed only for changes to the native part.
+- The app reads `update/latest.json` from this repository 15 seconds after start and then every 6 hours. If the version is newer it
+  downloads only the changed files. The update starts at the next launch, or at once with **Restart now**.
+- The manifest is **signed** (RSA, SHA-256) and the app holds the public key, so write access to this repository alone is not enough to
+  change what runs on a device. Every file must match its SHA-256. Older versions are refused.
+- A version that fails to start is dropped and the previous one comes back by itself.
+- Setup → App: check now, switch automatic updates off, or go back to the installed version.
+
+Publishing: `tools/publish_update.py` (its header shows the three commands). The private key is never in this repository.
 
 ### Live data check
-Setup → **Check live data** (or tell Zadien "check live data") tests every feed on the device itself, over its own network.
+Setup → **Check live data** (or tell the Navigator "check live data") tests every feed on the device itself, over its own network.
 For each tab it reports whether the feed answered, how many items arrived and how old the newest data is. Two values are
 compared with an independent second source:
 - the local Open-Meteo temperature against the nearest airport METAR;
@@ -86,11 +82,12 @@ flowchart LR
   subgraph App["Web app (src/ → www/app.js, esbuild)"]
     Views["AR · Flat · Globe · City 3D"] <--> Store["Shared state + selection"]
     Store <--> Feeds["Feeds: aircraft, satellites, storms,<br/>quakes, events, weather, CBAT"]
-    Store <--> Zadien["Zadien assistant<br/>(chat + navigator)"]
+    Store <--> Nav["Navigator<br/>(commands, on the device)"]
+    Boot["boot.js: verifies and starts<br/>the newest version"] --> Views
   end
   Feeds -->|"Android: ZNative.fetch<br/>(allow-listed hosts)"| Net[(Public data APIs)]
   Feeds -->|"PC: /proxy (allow-listed)"| Net
-  Zadien -->|"Android: ZNative.ai · PC: /ai relay<br/>(local / Tailscale only)"| AI[("Zadien server<br/>or Ollama")]
+  Repo[("This repository:<br/>signed update manifest")] --> Boot
   subgraph Android["Android (Java WebView shell)"]
     Bridge["Camera · GPS · BLE Remote ID · native fetch"]
   end
@@ -103,7 +100,7 @@ flowchart LR
 
 | Folder | What is in it |
 |---|---|
-| `src/` | The app: views (`arview`, `mapview`, `cityview`), feeds, weather, events, stellar, assistant, panels |
+| `src/` | The app: views (`arview`, `mapview`, `cityview`), feeds, weather, events, stellar, navigator, view settings, updates, panels |
 | `src/ge/` | Layers and services adapted from GodsEye (Apache-2.0, see Credits) |
 | `www/` | What ships: `index.html`, `style.css`, the built `app.js`, offline data (stars, world map, manifests) |
 | `pc/` | Python launcher (no npm, no GPU needed), `.deb` builder, desktop entry |
@@ -136,6 +133,17 @@ npx esbuild src/main.js --bundle --minify --format=iife --target=es2019 --source
 **Optional keys** (Setup → Keys, stored only on the device): AISStream (ships), YouTube Data API (webcam discovery),
 Guardian Open Platform (news), Firebase RTDB (shared cache).
 
+### New in 5.4
+- **Redesigned interface**: new logo and icon set, black neutral surfaces, one accent colour you can choose, a bottom dock on phones, a
+  landscape layout, and maps that move aside for an open panel.
+- **One, two or three views**, in God mode too. **Rotate** locks the Android app to landscape or portrait.
+- **Setup has a filter** (search and sections) and 14 view settings: brightness, label, marker and text size, grid, atmosphere, turning
+  globe, readouts and more.
+- **Map fixes**: no gaps towards the poles on the globe, no blank parts across the date line, and the flat map fills a phone screen.
+- **Online updates** (above).
+- The AI assistant connection of earlier versions was removed from this repository, along with its relay in the PC launcher and the
+  Android app. WebView debugging is off.
+
 ### New in 5.3
 - **Maps inside every view** (5.3.1): the base map (dark, streets, light, satellite, hybrid, topo, OpenStreetMap — chosen in the **Map**
   panel on the left) is drawn on the globe (each tile bent onto the sphere), on the flat map and on the City 3D ground; the globe and
@@ -153,13 +161,14 @@ Guardian Open Platform (news), Firebase RTDB (shared cache).
 - Darker interface; road-traffic simulation in City 3D now off unless you turn it on (it is not live data).
 
 ## Tests
-331 automated checks:
-- `node tests/node_test.mjs`: 60 unit checks, including the vector-tile decoder, parametric roofs, live-link parsing and safety, plus Galilean moons against Meeus Example 44.a, Remote ID frames, Moon
-  phases against published times, OpenSky parsing, weather sampling, the local-AI address guard, navigator command parsing, storm-name matching and the GDACS cyclone query.
-- `python3 -I tests/browser_test.py` … `browser_test10.py`: 271 end-to-end checks in headless Chromium through the real PC
-  launcher, with every feed mocked in its service's real format. They cover every layer, the views, Storm Ops, weather,
-  events, fisheye/360°, City 3D, phone layouts, the Zadien assistant against mock Zadien and Ollama servers, recently ended cyclones, the live data check, god mode with every layer on, and (5.3) maps on the globe / flat map / City 3D ground, place cards and nearby places, City 3D loading order, the camera player and
-  the PC media proxy.
+362 automated checks:
+- `node tests/node_test.mjs`: 57 unit checks, including the vector-tile decoder, parametric roofs, live-link parsing and safety, Galilean
+  moons against Meeus Example 44.a, Remote ID frames, Moon phases against published times, OpenSky parsing, weather sampling, navigator
+  command parsing, storm-name matching and the GDACS cyclone query.
+- `python3 tests/browser_test.py` … `browser_test11.py`: 305 end-to-end checks in headless Chromium through the real PC launcher, with every
+  feed mocked in its service's real format. They cover every layer, the views, Storm Ops, weather, events, fisheye/360°, City 3D, phone
+  layouts, the Navigator, the live data check, God mode in one, two and three views, map coverage measured pixel by pixel, the view
+  settings, and online updates including wrong signatures, altered files, downgrades, damaged downloads and versions that crash.
 
 ## Data sources
 ADS-B: [adsb.lol](https://api.adsb.lol), [adsb.fi](https://opendata.adsb.fi), [OpenSky Network](https://opensky-network.org) ·
@@ -176,7 +185,7 @@ credits and an Open-Meteo grid budget).
 ## Credits and licenses
 - **GodsEye**, Copyright 2026 Vrushank, Apache License 2.0. Its layers and services are adapted in `src/ge/` and
   `src/gelayers.js`, with changes for Zenith Ops (see `src/ge/NOTICE.md`). Full text: `licenses/GodsEye-Apache-2.0.txt`.
-- d3-array, d3-geo, topojson-client (ISC), satellite.js (MIT), hls.js (Apache-2.0): texts in `licenses/`.
+- d3-array, d3-geo, topojson-client (ISC), satellite.js (MIT), hls.js (Apache-2.0): texts in `licenses/`. Typeface: Saira Semi Condensed (SIL Open Font License 1.1), text in `www/licenses/`.
 - Zenith Ops' own code: no open-source license has been chosen yet, so all rights are reserved by the author.
 
 Built by **Rj** ([@rishiraj-byte](https://github.com/rishiraj-byte)).

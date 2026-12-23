@@ -4,7 +4,6 @@ const LS_KEY = 'zops.settings.v1';
 const defaults = {
   paneA: 'globe',          // 'ar' | 'flat' | 'globe'
   paneB: 'ar',
-  split: false,
   layers: { sats: true, aircraft: true, storms: true, quakes: true, stars: true, constellations: true, planets: true, night: true, borders: true, labels: true, launches: true, fireballs: true, dso: true, meteors: true, drones: false, events: true, transients: true },
   satGroup: 'visual',
   starMag: 5.0,
@@ -29,7 +28,9 @@ const defaults = {
   cityTrafficSim: false,   // CITY 3D simulated (NOT live) traffic particles — off unless you turn it on (5.3)
   city3d: null,            // CITY 3D building parameters (null = defaults)
   myCams: [],              // live cameras you added by link: { id, name, url, lat?, lon? }
-  ai: { mode: 'auto', zadienUrl: '', zadienToken: '', zadienKind: 'auto', zadienModel: '', localUrl: 'http://127.0.0.1:11434', localModel: '' }, // assistant brains
+  views: 1,                // panes on screen: 1 | 2 | 3 (also in God mode)
+  view: { fill: true, bright: 0.8, labels: 1, marks: 1, grid: false, glow: true, spin: false, hud: true, bar: true, railText: true, panel: 1, accent: 'blue', orient: 'auto' }, // Setup → View
+  addon: {},               // settings of an optional add-on (none in the public build)
 };
 
 function load() {
@@ -37,7 +38,7 @@ function load() {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      return { ...defaults, ...s, layers: { ...defaults.layers, ...(s.layers || {}) }, keys: { ...defaults.keys, ...(s.keys || {}) }, ai: { ...defaults.ai, ...(s.ai || {}) }, base: s.base === 'vector' || !s.base ? 'dark' : s.base, myCams: Array.isArray(s.myCams) ? s.myCams : [] };
+      return { ...defaults, ...s, layers: { ...defaults.layers, ...(s.layers || {}) }, keys: { ...defaults.keys, ...(s.keys || {}) }, view: { ...defaults.view, ...(s.view || {}) }, views: [1, 2, 3].includes(s.views) ? s.views : s.god ? 3 : s.split ? 2 : 1, base: s.base === 'vector' || !s.base ? 'dark' : s.base, myCams: Array.isArray(s.myCams) ? s.myCams : [] };
     }
   } catch (_) { /* storage blocked */ }
   return JSON.parse(JSON.stringify(defaults));
@@ -55,10 +56,9 @@ export const S = {
 };
 
 export function saveSettings() {
-  const keys = ['paneA', 'paneB', 'paneC', 'split', 'god', 'godPrev', 'layers', 'satGroup', 'starMag', 'fovV', 'headingOffset', 'utc', 'manualLocation', 'geLayers', 'flatProj', 'base', 'overlays', 'viirsDate', 'shader', 'flightFilter', 'aisKey', 'arRegion', 'lm', 'keys', 'cityRadius', 'cityTrafficSim', 'arMode', 'wxMode', 'ai', 'city3d', 'myCams'];
+  const keys = ['paneA', 'paneB', 'paneC', 'views', 'view', 'god', 'godPrev', 'godViews', 'layers', 'satGroup', 'starMag', 'fovV', 'headingOffset', 'utc', 'manualLocation', 'geLayers', 'flatProj', 'base', 'overlays', 'viirsDate', 'shader', 'flightFilter', 'aisKey', 'arRegion', 'lm', 'keys', 'cityRadius', 'cityTrafficSim', 'arMode', 'wxMode', 'addon', 'city3d', 'myCams'];
   const o = {};
   keys.forEach((k) => (o[k] = S[k]));
-  if (o.ai) { o.ai = { ...o.ai }; delete o.ai._kind; delete o.ai._kindFor; }
   try { localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (_) { /* ignore */ }
 }
 

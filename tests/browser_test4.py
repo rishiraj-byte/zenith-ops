@@ -30,11 +30,23 @@ FI = {'type': 'FeatureCollection', 'dataUpdatedTime': '2026-11-23T14:50:36Z', 'f
 SG = {'items': [{'timestamp': '2026-11-23T20:00:00+08:00', 'cameras': [{'timestamp': '2026-11-23T19:59:30+08:00', 'image': 'https://images.data.gov.sg/api/traffic-images/2026/11/test1.jpg', 'location': {'latitude': 1.29531, 'longitude': 103.871}, 'camera_id': '1001', 'image_metadata': {'height': 240, 'width': 320, 'md5': 'x'}},
                                                                           {'timestamp': '2026-11-23T19:59:30+08:00', 'image': 'https://images.data.gov.sg/api/traffic-images/2026/11/test2.jpg', 'location': {'latitude': 1.4294, 'longitude': 103.769}, 'camera_id': '2701', 'image_metadata': {'height': 240, 'width': 320, 'md5': 'y'}}]}], 'api_info': {'status': 'healthy'}}
 PNG = open(os.path.join(M2, 'tile.png'), 'rb').read()
+def name_is_phone(page): return page.viewport_size['width'] <= 600
+
+def phone_keys(page):
+    """On phones most panel keys sit behind "More": open it first when the key is not on screen."""
+    real = page.click
+    def click(sel, **k):
+        if name_is_phone(page): sel = {'#btnHelp': '#rail button[data-panel="help"]', '#btnLog': '#rail button[data-panel="log"]'}.get(sel, sel)
+        if sel.startswith(('#rail', '#btn', '#viewctl')) and page.locator(sel).count() and not page.locator(sel).first.is_visible():
+            real('#btnView' if sel in ('#btnGod', '#btnRotate') or sel.startswith('#viewctl') else '#btnMore')
+        return real(sel, **k)
+    page.click = click
+
 def run(p, name, viewport, mobile):
     br = p.chromium.launch()
     ctx = br.new_context(viewport=viewport, device_scale_factor=1 if not mobile else 2, is_mobile=mobile, has_touch=mobile,
                          geolocation={'latitude': 22.5726, 'longitude': 88.3639, 'accuracy': 15}, permissions=['geolocation'])
-    page = ctx.new_page()
+    page = ctx.new_page(); phone_keys(page)
     page.on('console', lambda m: m.type == 'error' and errors.append(f'{name} console: ' + m.text)); page.on('pageerror', lambda e: errors.append(f'{name} pageerror: ' + str(e)))
     mock(page)
     page.route('https://nominatim.openstreetmap.org/search**', nominatim)
@@ -46,12 +58,12 @@ def run(p, name, viewport, mobile):
     page.reload(); page.wait_for_timeout(6000)
     page.screenshot(path=f'{OUT}/{name}_01_start.png')
     # rail + GodsEye-style layer tabs
-    check(f'{name}: left rail with 7 layer tabs + tools (incl. Map, Events, Weather)', page.locator('#rail button[data-panel]').count() == 16 and page.locator('#rail button[data-panel="map"]').count() == 1 and page.locator('#rail button[data-panel="events"]').count() == 1 and page.locator('#rail button[data-panel="wx"]').count() == 1 and page.locator('#btnHelp').count() == 1 and page.locator('#bar #btnLog').count() == 1)
+    check(f'{name}: left rail with 7 layer tabs + tools (incl. Map, Events, Weather)', page.locator('#rail button[data-panel]').count() == 18 and page.locator('#rail button[data-panel="map"]').count() == 1 and page.locator('#rail button[data-panel="events"]').count() == 1 and page.locator('#rail button[data-panel="wx"]').count() == 1 and page.locator('#btnHelp').count() == 1 and page.locator('#bar #btnLog').count() == 1)
     page.click('#rail button[data-panel="cat:air"]'); page.wait_for_timeout(800)
     air = page.inner_text('#catBody')
     check(f'{name}: Air tab lists aircraft/drones/airports with live status', 'Aircraft' in air and 'Drones' in air and 'Airports' in air and ('Active' in air or 'Acquiring' in air), air[:120].replace('\n', ' | '))
     lit = page.evaluate("document.querySelector('#rail button[data-panel=\"cat:air\"]').classList.contains('lit')")
-    check(f'{name}: Air lamp lit with a count', lit and page.inner_text('#rail button[data-panel="cat:air"] em').strip() != '')
+    check(f'{name}: Air lamp lit with a count', lit and page.text_content('#rail button[data-panel="cat:air"] em').strip() != '')
     page.click('#catBody input[data-ge="airspace"]', force=True); page.wait_for_timeout(500)
     check(f'{name}: toggle switch turns a GodsEye layer on', page.evaluate('ZOPS.S.geLayers.airspace') is True)
     page.screenshot(path=f'{OUT}/{name}_02_air_tab.png')
@@ -61,9 +73,13 @@ def run(p, name, viewport, mobile):
     # God mode
     page.click('#btnGod'); page.wait_for_timeout(4500)
     g = page.evaluate("({k: ['A','B','C'].map(s => ZOPS.panes[s] && ZOPS.panes[s].kind), all: Object.values(ZOPS.S.geLayers).filter(Boolean).length, sats: ZOPS.S.layers.sats, cls: document.querySelector('#panes').className})")
-    check(f'{name}: God mode mounts globe + AR + flat together', g['k'] == ['globe', 'ar', 'flat'] and 'god' in g['cls'], str(g))
+    check(f'{name}: God mode mounts globe + AR + flat together', g['k'] == ['globe', 'ar', 'flat'] and 'tri' in g['cls'], str(g))
     check(f'{name}: God mode switches every layer on', g['all'] >= 20 and g['sats'], str(g['all']))
     page.screenshot(path=f'{OUT}/{name}_03_god_mode.png')
+    for n in (2, 1, 3):
+        page.click(f'#viewctl button[data-views="{n}"]'); page.wait_for_timeout(900)
+        q = page.evaluate("({god: ZOPS.S.god, n: ['A','B','C'].filter(s => ZOPS.panes[s]).length, vis: [...document.querySelectorAll('.pane')].filter(p => !p.hidden).length, all: Object.values(ZOPS.S.geLayers).filter(Boolean).length})")
+        check(f'{name}: God mode in {n} view(s), layers stay on', q['god'] and q['n'] == n and q['vis'] == n and q['all'] >= 20, str(q))
     page.click('#paneC .pane-max'); page.wait_for_timeout(1200)
     check(f'{name}: ⤢ makes a small pane the main view', page.evaluate("ZOPS.panes.A.kind") == 'flat')
     page.click('#btnGod'); page.wait_for_timeout(1500)

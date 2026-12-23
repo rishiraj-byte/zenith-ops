@@ -1,3 +1,4 @@
+import * as UPD from './update.js';
 import { S, on, emit, select, selected, focusOn, saveSettings, setStatus } from './store.js';
 import { esc, fmtAge, fmtLatLon, fmtTime, haversineKm, bearingDeg, compass, norm360 } from './util.js';
 import { riseSet, eqToHor, gmstDeg, refraction, parallaxAlt, bodiesEq } from './astro.js';
@@ -27,7 +28,8 @@ import { renderWx, loadWxGrid, wxTime } from './wx.js';
 import { loadTransients, updateSkyEvents } from './stellar.js';
 import { attachTip } from './tooltip.js';
 import { openSkyState } from './feeds.js';
-import { renderAI, setNavigator, ask as aiAsk } from './assistant.js';
+import { renderNav, setNavigator, ask as navAsk, extend as navExtend } from './navigator.js';
+import * as VO from './viewopts.js';
 import { runDataCheck, paintCheck, checkText } from './datacheck.js';
 import { WX_MODES } from './wx.js';
 
@@ -51,60 +53,56 @@ function mountPane(slot) {
   panes[slot] = { kind, view: makeView(kind, host) };
   attachTip(panes[slot].view); // hover read-out (mouse / pen)
   $(`#pane${slot}`).dataset.view = kind;
-  $(`#pane${slot} .pane-tag`).textContent = VIEWS[kind];
   $(`#pane${slot}`).querySelectorAll('.pane-switch button').forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
   renderArTools();
 }
 
 const unmount = (slot) => { if (panes[slot]) { panes[slot].view.destroy(); panes[slot] = null; $(`#pane${slot} .pane-body`).innerHTML = ''; } };
-const visibleSlots = () => (S.god ? ['A', 'B', 'C'] : S.split ? ['A', 'B'] : ['A']);
+const visibleSlots = () => ['A', 'B', 'C'].slice(0, S.views); // 1, 2 or 3 views, with or without God mode
+const isPhone = () => window.matchMedia('(max-width: 600px), (max-height: 500px)').matches;
 function layout() {
-  const god = !!S.god, split = !god && !!S.split;
-  $('#panes').classList.toggle('split', split);
-  $('#panes').classList.toggle('god', god);
-  $('#paneB').hidden = !(split || god);
-  $('#paneC').hidden = !god;
-  if (god) { // three different formats, linked; A is the big one
-    const used = new Set();
-    for (const slot of ['A', 'B', 'C']) {
-      let k = S[slotKey(slot)];
-      if (!k || used.has(k)) k = ['globe', 'flat', 'ar', 'city'].find((x) => !used.has(x));
-      S[slotKey(slot)] = k; used.add(k);
-    }
-    mountPane('B'); mountPane('C');
-  } else {
-    unmount('C');
-    if (split) { if (S.paneA === S.paneB) S.paneB = S.paneA === 'ar' ? 'globe' : 'ar'; mountPane('B'); } else unmount('B');
+  const slots = visibleSlots(), n = slots.length;
+  $('#panes').classList.toggle('split', n === 2);
+  $('#panes').classList.toggle('tri', n === 3);
+  document.body.classList.toggle('god', !!S.god);
+  const used = new Set(); // every pane shows a different format, linked; A is the big one
+  for (const slot of slots) {
+    let k = S[slotKey(slot)];
+    if (!k || used.has(k)) k = ['globe', 'flat', 'ar', 'city'].find((x) => !used.has(x));
+    S[slotKey(slot)] = k; used.add(k);
   }
-  mountPane('A');
-  document.querySelectorAll('#tabs button[data-v]').forEach((b) => b.classList.toggle('on', !god && b.dataset.v === S.paneA));
-  $('#btnSplit').classList.toggle('on', split);
-  $('#btnGod').classList.toggle('on', god);
-  renderArTools();
+  for (const slot of ['C', 'B', 'A']) { const on = slots.includes(slot); $('#pane' + slot).hidden = !on; if (on) mountPane(slot); else unmount(slot); }
+  document.querySelectorAll('#tabs button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === S.paneA));
+  document.querySelectorAll('#viewctl button[data-views]').forEach((b) => { const on = Number(b.dataset.views) === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#btnGod').classList.toggle('on', !!S.god);
+  $('#btnView use').setAttribute('href', '#i-v' + n);
+  renderArTools(); VO.render();
   saveSettings();
   scheduleAircraft(true);
 }
+function setViews(n) { S.views = [1, 2, 3].includes(n) ? n : 1; if (S.god) S.godViews = S.views; layout(); }
 
 function setView(slot, kind) {
-  const other = visibleSlots().find((s) => s !== slot && S[slotKey(s)] === kind);
+  const other = ['A', 'B', 'C'].find((s) => s !== slot && S[slotKey(s)] === kind);
   if (other) S[slotKey(other)] = S[slotKey(slot)]; // swap so every pane keeps a different format
   S[slotKey(slot)] = kind;
   layout();
 }
 
-// God mode: globe + flat map + AR sky together, every layer on; leaving restores what was on before
+// God mode: every layer on, in 1, 2 or 3 linked views (3 the first time, then as last used); leaving restores what was on before
 function setGod(on) {
   if (on === !!S.god) return;
   if (on) {
-    S.godPrev = { layers: { ...S.layers }, geLayers: { ...S.geLayers }, paneA: S.paneA, paneB: S.paneB, split: S.split };
-    PN.setCats(true); S.layers.night = S.layers.borders = S.layers.labels = true;
-    Object.assign(S, { god: true, split: false, paneA: 'globe', paneB: 'ar', paneC: 'flat' });
-    toast('God mode: globe, AR sky and flat map linked, every layer on. Switch heavy layers off from the left tabs if this device slows down.');
+    S.godPrev = { layers: { ...S.layers }, geLayers: { ...S.geLayers }, paneA: S.paneA, paneB: S.paneB, paneC: S.paneC, views: S.views };
+    PN.setCats(true); if (!S.godPrev.geLayers.weather) GE.setLayer('weather', false); // its lattice of sample points hides the map
+    S.layers.night = S.layers.borders = S.layers.labels = true;
+    Object.assign(S, { god: true, views: S.godViews || 3, paneA: 'globe', paneB: 'ar', paneC: 'flat' });
+    toast('God mode: all layers on, except the grid of weather sample points. Choose 1, 2 or 3 views at the top; switch heavy layers off if this device slows down.');
   } else {
     const p = S.godPrev; S.god = false;
     if (p) {
       for (const id of Object.keys(LAYER_DEFS)) if (!GE.NATIVE[id] && !!S.geLayers[id] !== !!p.geLayers[id]) GE.setLayer(id, !!p.geLayers[id]);
-      S.layers = { ...S.layers, ...p.layers }; Object.assign(S, { paneA: p.paneA, paneB: p.paneB, split: p.split });
+      S.layers = { ...S.layers, ...p.layers }; Object.assign(S, { paneA: p.paneA, paneB: p.paneB, paneC: p.paneC, views: p.views || (p.split ? 2 : 1) });
     }
     S.godPrev = null;
   }
@@ -126,29 +124,36 @@ function viewBox() {
 }
 
 function showIn(kind) {
-  if (S.paneA !== kind && !(S.split && S.paneB === kind)) setView('A', kind);
+  if (!visibleSlots().some((x) => S[slotKey(x)] === kind)) setView('A', kind);
   const e = selected();
   if (e) focusOn(S.sel.kind, S.sel.id);
 }
 
 const arView = () => { for (const s of ['A', 'B', 'C']) if (panes[s]?.kind === 'ar') return panes[s].view; return null; };
 
+const viewMenu = (open) => { const c = $('#viewctl'), on = open ?? !c.classList.contains('open'); c.classList.toggle('open', on); $('#btnView').setAttribute('aria-expanded', on); };
+
 // ── Top bar & drawers ────────────────────────────────────────────────────
 function buildChrome() {
-  document.querySelectorAll('#tabs button[data-v]').forEach((b) => b.addEventListener('click', () => { if (S.god) setGod(false); setView('A', b.dataset.v); }));
-  $('#btnSplit').addEventListener('click', () => { if (S.god) setGod(false); S.split = !S.split; layout(); });
+  document.querySelectorAll('#tabs button[data-v]').forEach((b) => b.addEventListener('click', () => setView('A', b.dataset.v)));
+  $('#viewctl').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-views]'); if (b) setViews(Number(b.dataset.views)); if (isPhone()) viewMenu(false); });
+  $('#btnView').addEventListener('click', () => viewMenu());
+  document.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('#viewctl, #btnView')) viewMenu(false); if (!ev.target.closest('#rail')) $('#rail').classList.remove('more'); });
+  $('#btnRotate').addEventListener('click', () => VO.toggleRotate());
+  $('#btnRotate').hidden = !VO.canRotate();
+  $('#btnMore').addEventListener('click', () => { if (openDrawer) toggleDrawer(null); $('#rail').classList.toggle('more'); });
   $('#btnGod').addEventListener('click', () => setGod(!S.god));
   for (const slot of ['A', 'B', 'C']) {
-    $(`#pane${slot} .pane-switch`).innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${v.replace(' MAP', '').replace('AR SKY', 'AR')}</button>`).join('');
+    $(`#pane${slot} .pane-switch`).innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${{ ar: 'Sky', flat: 'Map', globe: 'Globe', city: 'City' }[k] || v}</button>`).join('');
     $(`#pane${slot} .pane-switch`).addEventListener('click', (ev) => { const v = ev.target.dataset.v; if (v) setView(slot, v); });
     $(`#pane${slot} .pane-max`).addEventListener('click', () => setView('A', S[slotKey(slot)]));
   }
   document.querySelectorAll('button[data-panel]').forEach((b) => b.addEventListener('click', () => toggleDrawer(b.dataset.panel)));
   document.querySelectorAll('.drawer .close').forEach((b) => b.addEventListener('click', () => toggleDrawer(null)));
-  $('#btnAi').addEventListener('click', () => toggleAi());
-  $('#aiDock .ai-x').addEventListener('click', () => toggleAi(false));
-  $('#aiDock .ai-min').addEventListener('click', (ev) => { ev.stopPropagation(); $('#aiDock').classList.toggle('min'); });
-  $('#aiDock .ai-head').addEventListener('click', (ev) => { if (!ev.target.closest('button')) $('#aiDock').classList.remove('min'); });
+  $('#btnNav').addEventListener('click', () => toggleNav());
+  $('#navDock .nk-x').addEventListener('click', () => toggleNav(false));
+  $('#navDock .nk-min').addEventListener('click', (ev) => { ev.stopPropagation(); $('#navDock').classList.toggle('min'); });
+  $('#navDock .nk-head').addEventListener('click', (ev) => { if (!ev.target.closest('button')) $('#navDock').classList.remove('min'); });
   $('#findInput').addEventListener('input', renderFind);
   // top-bar search: places and objects in one go
   $('#quick').addEventListener('submit', (ev) => {
@@ -180,7 +185,7 @@ function buildChrome() {
   });
   on('status', (k) => { if (k === 'ge:cctv' && openDrawer === 'cams') renderCams($('#camsPanel'), viewBox()); });
   // phones: a panel covers the screen, so picking something from it closes the panel to show the map and details
-  on('sel', () => { if (S.sel && openDrawer && window.matchMedia('(max-width: 720px)').matches) toggleDrawer(null); });
+  on('sel', () => { if (S.sel && openDrawer && isPhone()) toggleDrawer(null); });
   window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !/input|textarea|select/i.test(ev.target.tagName)) { if (openDrawer) toggleDrawer(null); else select(null); } });
   buildLayers();
   window.addEventListener('zops:setlocation', (ev) => {
@@ -194,14 +199,16 @@ function buildChrome() {
 let openDrawer = null;
 function toggleDrawer(name) {
   openDrawer = openDrawer === name ? null : name;
+  $('#rail').classList.remove('more');
   const drawer = openDrawer?.startsWith('cat:') ? 'cat' : openDrawer;
   document.querySelectorAll('.drawer').forEach((d) => d.classList.toggle('open', d.id === 'drawer-' + drawer));
+  document.body.classList.toggle('p-open', !!openDrawer); document.body.classList.toggle('p-wide', !!$('.drawer.open.wide'));
   document.querySelectorAll('button[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === openDrawer));
   if (drawer === 'cat') PN.renderCategory(openDrawer.slice(4));
   if (drawer === 'sky') PN.renderSkyLayers();
   if (drawer === 'cams') renderCams($('#camsPanel'), viewBox());
   if (drawer === 'find') renderArea($('#areaResults'));
-  if (drawer === 'layers') renderDiag();
+  if (drawer === 'layers') { renderDiag(); VO.render(); }
   if (drawer === 'events') { renderEvents($('#eventsPanel')); if (!S.eventsT) loadEvents(); }
   if (drawer === 'wx') { renderWx($('#wxPanel')); if (!S.wx.grid && S.wx.mode) loadWxGrid(wxBox()); }
   if (openDrawer === 'storms') PN.renderStormOps(true);
@@ -301,7 +308,7 @@ function setArMode(m) {
   toast(m === 'fisheye' ? 'Fisheye: the whole sky as a dome — zenith in the middle, the way you face at the top' : m === 'pano' ? '360° view: every direction side by side (turn the phone sideways for all 360°)' : 'Camera view');
 }
 
-// ── Zadien assistant: the commands it may run in the app ───────────────────
+// ── Navigator: the commands it may run in the app ───────────────────
 const NAV_PANELS = { events: 'events', news: 'events', weather: 'wx', wx: 'wx', forecast: 'wx', storms: 'storms', storm: 'storms', cyclones: 'storms', 'storm ops': 'storms', sky: 'sky', cams: 'cams', cameras: 'cams', find: 'find', search: 'find', intel: 'intel', live: 'live', tv: 'live', setup: 'layers', settings: 'layers', layers: 'layers', log: 'log', help: 'help', air: 'cat:air', space: 'cat:space', sea: 'cat:sea', earth: 'cat:earth', military: 'cat:mil', mil: 'cat:mil', infra: 'cat:infra', infrastructure: 'cat:infra' };
 const PANEL_NAME = { events: 'Events', wx: 'Weather', storms: 'Storm Ops', sky: 'Sky tonight', cams: 'Cams', find: 'Find', intel: 'Intel', live: 'Live', layers: 'Setup', log: 'Log', help: 'Help' };
 const LAYER_WORDS = { satellites: 'z:sats', satellite: 'z:sats', sats: 'z:sats', planes: 'z:aircraft', plane: 'z:aircraft', aircraft: 'z:aircraft', flights: 'z:aircraft', earthquakes: 'z:quakes', quakes: 'z:quakes', seismic: 'z:quakes', cyclones: 'z:storms', storms: 'z:storms', stars: 'z:stars', constellations: 'z:constellations', planets: 'z:planets', 'day night': 'z:night', night: 'z:night', terminator: 'z:night', borders: 'z:borders', labels: 'z:labels', launches: 'z:launches', fireballs: 'z:fireballs', 'deep sky': 'z:dso', messier: 'z:dso', dso: 'z:dso', meteors: 'z:meteors', drones: 'z:drones', events: 'z:events', novae: 'z:transients', supernovae: 'z:transients', transients: 'z:transients', ships: 'ge:maritime', boats: 'ge:maritime', maritime: 'ge:maritime', cameras: 'ge:cctv', cams: 'ge:cctv', cctv: 'ge:cctv', fires: 'ge:fireHotspots', wildfires: 'ge:fireHotspots', 'military bases': 'ge:militaryBases', bases: 'ge:militaryBases', 'no go zones': 'ge:forbiddenZones', buoys: 'ge:oceanBuoys', 'air quality': 'ge:airQuality', pollution: 'ge:airQuality', 'power grid': 'ge:powerGrid', power: 'ge:powerGrid' };
@@ -328,13 +335,13 @@ const NAVIGATOR = {
     const v = String(view || '').toLowerCase();
     if (v === 'god') { setGod(true); return 'God mode on'; }
     if (!VIEWS[v]) throw new Error(`no view called “${view}”`);
-    if (S.god) setGod(false); setView('A', v); return `Switched to ${VIEWS[v].toLowerCase()}`;
+    setView('A', v); return `Switched to ${VIEWS[v].toLowerCase()}`;
   },
   weather({ mode }) {
     const m = String(mode || '').toLowerCase();
     if (!m || m === 'off' || m === 'none') { setWxMode(null); return 'Weather overlay off'; }
     const k = WX_MODES.find(([id, l]) => id === m || l.toLowerCase() === m); if (!k) throw new Error(`no weather layer called “${mode}”`);
-    if (!mapOnScreen()) { if (S.god) setGod(false); setView('A', 'flat'); }
+    if (!mapOnScreen()) setView('A', 'flat');
     setWxMode(k[0]); return `${k[1]} overlay on`;
   },
   panel({ name }) {
@@ -352,9 +359,11 @@ const NAVIGATOR = {
   armode({ mode }) {
     const m = { camera: 'camera', normal: 'camera', fisheye: 'fisheye', dome: 'fisheye', pano: 'pano', panorama: 'pano', '360': 'pano' }[String(mode || '').toLowerCase()];
     if (!m) throw new Error(`no AR mode called “${mode}”`);
-    if (!visibleSlots().some((s) => S[slotKey(s)] === 'ar')) { if (S.god) setGod(false); setView('A', 'ar'); }
+    if (!visibleSlots().some((s) => S[slotKey(s)] === 'ar')) setView('A', 'ar');
     setArMode(m); return { camera: 'AR camera view', fisheye: 'Fisheye whole-sky view', pano: '360° panorama' }[m];
   },
+  views({ n }) { setViews(Number(n)); return `${['', 'One view', 'Two views', 'Three views'][S.views]} on screen`; },
+  async rotate({ to }) { if (!(await VO.setOrient(to, true))) throw new Error('the app cannot turn this screen'); return `Screen locked to ${to}`; },
   async check() {
     if (openDrawer !== 'layers') toggleDrawer('layers');
     setTimeout(() => $('#dataCheckHead')?.scrollIntoView({ block: 'start' }), 60);
@@ -370,10 +379,10 @@ const NAVIGATOR = {
   },
 };
 setNavigator(NAVIGATOR);
-function toggleAi(open) {
-  const d = $('#aiDock'), show = open ?? d.hidden;
-  d.hidden = !show; d.classList.remove('min'); $('#btnAi').classList.toggle('on', show);
-  if (show) { renderAI($('#aiPanel')); setTimeout(() => $('#aiInput')?.focus({ preventScroll: true }), 40); }
+function toggleNav(open) {
+  const d = $('#navDock'), show = open ?? d.hidden;
+  d.hidden = !show; d.classList.remove('min'); $('#btnNav').classList.toggle('on', show);
+  if (show) { renderNav($('#navPanel')); if (!isPhone()) setTimeout(() => $('#navInput')?.focus({ preventScroll: true }), 40); }
 }
 
 // ── Area search (Find) ───────────────────────────────────────────────────
@@ -406,7 +415,7 @@ function diagText() {
   const views = ['A', 'B', 'C'].filter((s) => panes[s]).map((s) => `${s}:${panes[s].kind} ${n(panes[s].view.drawMs)} ms/frame`).join(' · ');
   const layers = Object.entries(S.geLayers).filter(([, on]) => on).map(([id]) => `${id} ${S.data.layers[id]?.items?.length ?? '…'}`).join(', ');
   const feeds = Object.entries(S.status).map(([k, v]) => `${k}: ${v.state}${v.n !== undefined ? ' ' + v.n : ''}${v.msg ? ' (' + String(v.msg).slice(0, 80) + ')' : ''}`).join('\n  ');
-  return `Zenith Ops 5.3.1 · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · assistant ${S.ai.mode}${S.ai.zadienUrl ? ' (Zadien set)' : ''}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}\n${checkText()}`;
+  return `Zenith Ops ${UPD.versionText()} · ${new Date().toISOString()}\nDevice: ${navigator.userAgent}\nCores ${navigator.hardwareConcurrency || '?'} · memory ${navigator.deviceMemory || '?'} GB · screen ${innerWidth}×${innerHeight} @${devicePixelRatio} · low power ${S.lowPower ? 'on' : 'off'} · native bridge ${window.ZNative ? 'yes' : 'no'}\nViews: ${views} · God mode ${S.god ? 'on' : 'off'}\nAircraft ${S.data.aircraft.length} (${S.data.aircraftScope || '–'}; OpenSky snapshot ${openSkyState().list.length}${openSkyState().t ? ' @ ' + new Date(openSkyState().t).toISOString().slice(11, 16) + 'Z' : ''}${openSkyState().err ? ' · ' + openSkyState().err : ''}), satellites ${S.data.sats.length} · weather ${S.wx.mode || 'off'}${S.wx.grid ? ' (' + S.wx.grid.nx + '×' + S.wx.grid.ny + ')' : ''} · events ${(S.data.events || []).length} · AR ${S.arMode || 'camera'} · ${S.views} view(s) · screen ${S.view.orient}\nGodsEye layers on: ${layers || 'none'}\nFeeds:\n  ${feeds}\nRecent errors:\n  ${S.errors.slice(-10).join('\n  ') || 'none'}\n${checkText()}`;
 }
 function renderDiag() { const el = $('#diag'); if (el) el.textContent = diagText(); }
 
@@ -767,9 +776,9 @@ document.addEventListener('click', (ev) => { const c = ev.target.closest('#statu
 
 // MissionHud-style overlay: clock, mode, location, live counts
 function renderHud() {
-  const counts = [['SAT', S.data.sats.length], ['AIR', S.data.aircraft.length], ['STORM', S.data.storms.filter((x) => !x.past).length]]; // per-layer counts live on the left rail
-  if (S.layers.drones) counts.push(['DRONE', (S.data.drones || []).length]);
-  const h = `<b>${new Date().toISOString().slice(11, 19)}Z</b> · ${esc(S.shader)} · ${fmtLatLon(S.observer.lat, S.observer.lon)}<br>${counts.map(([k, v]) => `${esc(k)} ${v.toLocaleString()}`).join(' · ')}`;
+  const counts = [['satellites', S.data.sats.length], ['aircraft', S.data.aircraft.length], ['storms', S.data.storms.filter((x) => !x.past).length]]; // per-layer counts live on the left rail
+  if (S.layers.drones) counts.push(['drones', (S.data.drones || []).length]);
+  const h = `<b>${fmtLatLon(S.observer.lat, S.observer.lon)}</b><span>${counts.map(([k, v]) => `${v.toLocaleString()} ${k}`).join('  ')}</span>`;
   document.querySelectorAll('.hud').forEach((el) => { el.innerHTML = h; });
 }
 
@@ -840,6 +849,7 @@ async function boot() {
   window.addEventListener('error', (ev) => { const m = `${ev.message || 'error'} @ ${(ev.filename || '').split('/').pop()}:${ev.lineno || ''}`; S.errors.push(new Date().toISOString().slice(11, 19) + ' ' + m); GE.log('Error: ' + m, 'err'); });
   window.addEventListener('unhandledrejection', (ev) => { const m = String(ev.reason?.message || ev.reason || 'rejected promise'); S.errors.push(new Date().toISOString().slice(11, 19) + ' ' + m); GE.log('Error: ' + m, 'err'); });
   applyKeys(); RID.installBridge();
+  VO.bind({ toast, setViews });
   buildChrome(); bindArTools();
   on('sel', () => { updateSelectedStar(); cardExtra = { key: null, html: '' }; renderCard(); });
   on('sel', () => { if (openDrawer === 'storms' && S.sel?.kind === 'storm') PN.renderStormOps(); }); // picking a storm in Storm Ops updates its card at once
@@ -873,14 +883,15 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAircraft(true); else clearTimeout(acTimer); });
   // open a view at a place (Location map → City 3D / Globe), make a point your location, read the Location map centre
   const openAt = (kind, lat, lon) => {
-    if (S.god) setGod(false);
-    if (![S.paneA, S.split ? S.paneB : null].includes(kind)) setView('A', kind);
+    if (!visibleSlots().some((x) => S[slotKey(x)] === kind)) setView('A', kind);
     for (const p of Object.values(panes)) if (p && p.kind === kind) p.view.centerOn(lat, lon, kind === 'globe' ? 3 : 8);
   };
   const setObserver = setObserverAt;
   const locCenter = () => { const b = viewBox(); return b ? { lat: (b.s + b.n) / 2, lon: norm180((b.w + b.e) / 2) } : null; };
-  window.ZOPS = { S, select, selected, focusOn, setView, toast, loadLayer: GE.loadLayer, RID, arView, panes, setArMode, setWxMode, loadEvents, loadWxGrid, aiAsk, NAVIGATOR, toggleAi, openAt, setObserver, locCenter, emit }; // also used by the views and tests
+  window.ZOPS = { S, select, selected, focusOn, setView, toast, loadLayer: GE.loadLayer, RID, arView, panes, setArMode, setWxMode, loadEvents, loadWxGrid, navAsk, NAVIGATOR, toggleNav, setViews, setGod, view: VO, nav: { extend: navExtend }, openAt, setObserver, locCenter, emit }; // also used by the views and tests
   window.addEventListener('zops:mycams', () => { if (S.geLayers.cctv) GE.loadLayer('cctv'); });
+  window.dispatchEvent(new Event('zops:ready'));
+  UPD.start({ toast, openSetup: () => $('#btnLayers').click() });
   PL.bindMapPanel($('#mapPanel'), () => { for (const p of Object.values(panes)) if (p) p.view.dirty = true; });
 }
 boot();

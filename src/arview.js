@@ -250,7 +250,7 @@ export class ARView {
       for (let a = 0; a <= 360; a += 2) { const p = P(a, el); if (p && inV(p, 400)) { (pen && !jump(lp, p)) ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true; lp = p; } else pen = false; }
       ctx.strokeStyle = el === 0 ? 'rgba(0,190,255,0.85)' : 'rgba(120,200,255,0.09)'; ctx.lineWidth = el === 0 ? 1.5 : 1; ctx.stroke();
     }
-    ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.font = '600 12px Saira Semi Condensed, system-ui, sans-serif'; ctx.textAlign = 'center';
     for (let a = 0; a < 360; a += 15) {
       const p = P(a, 0); if (!inV(p)) continue;
       const card = a % 90 === 0 ? 'NESW'[a / 90] : a % 45 === 0 ? compass(a) : '';
@@ -424,7 +424,7 @@ export class ARView {
         const p = P(az, el);
         if (inV(p, -10)) { drawBrackets(ctx, p[0], p[1], 16); labels.push({ p, text: e.name || e.title, color: '#fff', pri: 9, bold: true }); }
         else if (!cam) {
-          ctx.fillStyle = '#fff'; ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fff'; ctx.font = '600 12px Saira Semi Condensed, system-ui, sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(`${e.name || e.title} is below the horizon (alt ${el.toFixed(0)}°)`, w / 2, h - 18); ctx.textAlign = 'left';
         } else {
           const v = enu(az, el), x = dot(v, B.R), y = dot(v, B.U);
@@ -433,7 +433,7 @@ export class ARView {
           ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
           ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, 10); ctx.lineTo(-3, 0); ctx.lineTo(-8, -10); ctx.closePath();
           ctx.fillStyle = '#ff3b30'; ctx.fill(); ctx.restore();
-          ctx.fillStyle = '#fff'; ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fff'; ctx.font = '600 12px Saira Semi Condensed, system-ui, sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(`${e.name}  az ${az.toFixed(0)}° alt ${el.toFixed(0)}°`, ax, ay + (ay > cy ? -18 : 28)); ctx.textAlign = 'left';
         }
         this.dirty = true;
@@ -456,9 +456,9 @@ export class ARView {
     } else { ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke(); ctx.setLineDash([]); }
     const boxH = wx ? 56 : 40;
     ctx.fillStyle = 'rgba(2,10,18,0.72)'; ctx.fillRect(8, 8, 236, boxH); ctx.fillStyle = '#00b4ff'; ctx.fillRect(8, 8, 2, boxH);
-    ctx.fillStyle = '#e6f6ff'; ctx.font = '600 12px ui-monospace, monospace';
+    ctx.fillStyle = '#e6f6ff'; ctx.font = '600 12px Saira Semi Condensed, system-ui, sans-serif';
     ctx.fillText(`HDG ${camAz.toFixed(0).padStart(3, '0')}° ${compass(camAz).padEnd(3)}  ALT ${camAlt.toFixed(0)}°`, 16, 24);
-    ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = 'rgba(190,225,255,0.75)';
+    ctx.font = '10px Saira Semi Condensed, system-ui, sans-serif'; ctx.fillStyle = 'rgba(190,225,255,0.75)';
     const how = this.useSensor() ? `SENSOR${S.headingOffset ? ` · align ${S.headingOffset > 0 ? '+' : ''}${S.headingOffset.toFixed(1)}°` : ''}` : S.ar.noCompass ? 'TOUCH · no compass found' : 'TOUCH · drag to look';
     const view = cam ? `FOV ${S.fovV.toFixed(S.fovV < 10 ? 1 : 0)}°` : fish ? `FISHEYE ×${this.zoom.toFixed(1)}` : `${Math.round(pano.span)}° PANO`;
     ctx.fillText(`${how} · ${view}`, 16, 40);

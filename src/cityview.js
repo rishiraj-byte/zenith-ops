@@ -410,7 +410,7 @@ export class CityView {
       ctx.restore(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
     const D = this.data;
-    if (!D) { ctx.fillStyle = '#9fd4ff'; ctx.font = '13px ui-monospace, monospace'; ctx.fillText(this.status || 'Loading…', 16, h - 20); return; }
+    if (!D) { ctx.fillStyle = '#9fd4ff'; ctx.font = '13px Saira Semi Condensed, system-ui, sans-serif'; ctx.fillText(this.status || 'Loading…', 16, h - 20); return; }
     // roads (the base map already shows them)
     ctx.lineCap = 'round';
     if (!BM) for (const r of D.roads) {
@@ -503,7 +503,7 @@ export class CityView {
       const g = this.enu(e.lat, e.lon, hM), q = P(g);
       if (q) { ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1], 13 + Math.sin(now / 300) * 2, 0, Math.PI * 2); ctx.stroke(); labels.push([q[0] + 16, q[1] + 16, e.name || e.title, '#fff']); this.dirty = true; }
     }
-    ctx.font = '11px ui-monospace, monospace';
+    ctx.font = '11px Saira Semi Condensed, system-ui, sans-serif';
     for (const [x, y, t, c] of labels) { ctx.fillStyle = 'rgba(0,4,9,0.75)'; ctx.fillRect(x - 2, y - 10, ctx.measureText(t).width + 4, 13); ctx.fillStyle = c; ctx.fillText(t, x, y); }
     // north arrow + footer
     const na = P([T[0], T[1] + this.dist * 0.15, 0]), nb = P(T);

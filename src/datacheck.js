@@ -1,4 +1,4 @@
-// Live data check (Setup → Check live data, or ask Zadien "check data"): runs on this device, over its own network,
+// Live data check (Setup → Check live data, or tell the Navigator "check data"): runs on this device, over its own network,
 // and reports for every tab: does the feed answer, how many items, how old the newest data is, and — where a second,
 // independent source exists — whether the two agree. Nothing here is guessed: each row says what it measured.
 import { S, setStatus } from './store.js';

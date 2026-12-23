@@ -8,6 +8,7 @@ VER="$(sed -n "s/^VERSION = '\(.*\)'/\1/p" "$DIR/pc/zenith_ops.py")"
 OUT="$DIR/dist"; R="$(mktemp -d)/zenith-ops_${VER}_all"
 mkdir -p "$R/DEBIAN" "$R/opt/zenith-ops/pc" "$R/usr/bin" "$R/usr/share/applications" "$R/usr/share/icons/hicolor/scalable/apps" "$R/usr/share/doc/zenith-ops" "$OUT"
 cp "$DIR/pc/zenith_ops.py" "$R/opt/zenith-ops/pc/"
+[ ! -f "$DIR/pc/zops_addon.py" ] || cp "$DIR/pc/zops_addon.py" "$R/opt/zenith-ops/pc/"  # optional add-on
 (cd "$DIR" && tar --exclude='app.js.map' -cf - www) | tar -xf - -C "$R/opt/zenith-ops/"
 cp "$DIR/www/icon.svg" "$R/usr/share/icons/hicolor/scalable/apps/zenith-ops.svg"
 cp "$DIR"/licenses/* "$R/usr/share/doc/zenith-ops/"
@@ -37,7 +38,7 @@ DESK
 cat > "$R/usr/share/doc/zenith-ops/README" <<DOC
 Zenith Ops ${VER} for Ubuntu (Zenith AR + Akvan cyclone tracker + GodsEye).
 Open it from the app grid ("Zenith Ops") or run: zenith-ops
-It serves the app on http://127.0.0.1:8787 (next free port if busy) and opens a Chrome/Chromium/Edge/Brave app
+It serves the app on http://127.0.0.1:8890 (next free port if busy) and opens a Chrome/Chromium/Edge/Brave app
 window, or your default browser. The small local server keeps running in the background after you close the
 window, so the next launch is instant; it stops when you log out.
 Data sources and licences: /opt/zenith-ops/www/NOTICE.html. Uninstall: sudo apt remove zenith-ops

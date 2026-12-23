@@ -80,6 +80,7 @@ with sync_playwright() as p:
     page.on('console', lambda m: m.type == 'error' and errors.append('console: ' + m.text)); page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     mock(page)
     page.goto(f'http://127.0.0.1:{PORT}/')
+    page.wait_for_function('!!window.ZOPS', timeout=30000)
     ids = page.evaluate("Object.keys(ZOPS.S.geLayers).length ? [] : []")
     page.evaluate("""localStorage.clear(); localStorage.setItem('zops.settings.v1', JSON.stringify({paneA:'flat', geLayers:{airports:1,hazards:1,disasters:1,conflicts:1,maritime:1,oceanBuoys:1,volcanoes:1,spaceWeather:1,metar:1,fireHotspots:1,aviationHazards:1,solarFlares:1,seismicStations:1,weather:1,airQuality:1,powerGrid:1,cctv:1,traffic:1,militaryActivity:1,militaryBases:1,forbiddenZones:1,airspace:1,weatherAlerts:1}, layers:{sats:true,aircraft:true,storms:true,quakes:true,stars:true,constellations:true,planets:true,night:true,borders:true,labels:true,launches:true,fireballs:true,dso:true,meteors:true}}))""")
     page.reload(); page.wait_for_timeout(9000)

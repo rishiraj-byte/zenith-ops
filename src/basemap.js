@@ -75,12 +75,15 @@ export function drawTileMesh(ctx, project, { z, bounds, tileFn, n = 1, dpr = 1, 
       const a = P[j][i], b = P[j][i + 1], c = P[j + 1][i], d = P[j + 1][i + 1];
       if (!a || !b || !c || !d) continue;
       if (Math.abs(b[0] - a[0]) > maxJump || Math.abs(c[1] - a[1]) > maxJump) continue;
-      // affine map: image cell → screen parallelogram through a, b (one cell right) and the mean of c and d−b+a (one cell down)
-      const cx = (c[0] + d[0] - b[0] + a[0]) / 2, cy = (c[1] + d[1] - b[1] + a[1]) / 2;
-      const m11 = (b[0] - a[0]) / cs, m12 = (b[1] - a[1]) / cs, m21 = (cx - a[0]) / cs, m22 = (cy - a[1]) / cs;
-      const sx = src.sx + i * cs, sy = src.sy + j * cs, pad = Math.max(cs * 0.012, 0.8 / Math.max(1e-6, Math.min(Math.hypot(m11, m12), Math.hypot(m21, m22)))); // ≥ 0.8 screen px of overlap hides the seams
-      ctx.setTransform(dpr * m11, dpr * m12, dpr * m21, dpr * m22, dpr * (a[0] - m11 * sx - m21 * sy), dpr * (a[1] - m12 * sx - m22 * sy));
-      ctx.drawImage(src.img, sx, sy, cs, cs, sx - pad, sy - pad, cs + 2 * pad, cs + 2 * pad);
+      // best affine fit of the cell (mean of opposite edges); the overlap covers the misfit of cells that are trapezoids near the poles
+      const ux = (b[0] - a[0] + d[0] - c[0]) / 2, uy = (b[1] - a[1] + d[1] - c[1]) / 2, vx = (c[0] - a[0] + d[0] - b[0]) / 2, vy = (c[1] - a[1] + d[1] - b[1]) / 2;
+      const ox = (a[0] + b[0] + c[0] + d[0]) / 4 - (ux + vx) / 2, oy = (a[1] + b[1] + c[1] + d[1]) / 4 - (uy + vy) / 2;
+      const off = Math.hypot(a[0] - b[0] - c[0] + d[0], a[1] - b[1] - c[1] + d[1]) / 4;
+      const m11 = ux / cs, m12 = uy / cs, m21 = vx / cs, m22 = vy / cs;
+      const sx = src.sx + i * cs, sy = src.sy + j * cs, over = 0.8 + off; // screen px of overlap
+      const px = Math.min(cs, over / Math.max(1e-6, Math.hypot(m11, m12))), py = Math.min(cs, over / Math.max(1e-6, Math.hypot(m21, m22)));
+      ctx.setTransform(dpr * m11, dpr * m12, dpr * m21, dpr * m22, dpr * (ox - m11 * sx - m21 * sy), dpr * (oy - m12 * sx - m22 * sy));
+      ctx.drawImage(src.img, sx, sy, cs, cs, sx - px, sy - py, cs + 2 * px, cs + 2 * py);
       drawn++;
     }
   }

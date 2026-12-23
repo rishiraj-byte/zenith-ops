@@ -46,6 +46,7 @@ def mock(page, offline_celestrak=False):
     page.route('**/d3-celestial@0.7.35/data/constellations.json', f('connames.json'))
 
 def wait_ok(page, feeds, timeout=15):
+    page.wait_for_function('!!window.ZOPS', timeout=30000)
     t0 = time.time()
     while time.time() - t0 < timeout:
         st = page.evaluate('Object.fromEntries(Object.entries(ZOPS.S.status).map(([k,v])=>[k,v.state]))')
@@ -119,10 +120,10 @@ with sync_playwright() as p:
     check('AR pane is touch mode on desktop', page.evaluate('ZOPS.S.ar.active && !ZOPS.S.ar.sensor'))
 
     # Split: AR + globe, wedge visible on globe
-    page.click('#btnSplit'); page.wait_for_timeout(1000)
+    page.click('#viewctl button[data-views="2"]'); page.wait_for_timeout(1000)
     check('split view mounts two different views', page.evaluate("[ZOPS.S.paneA, ZOPS.S.paneB].sort().join()") in ('ar,globe', 'ar,flat'), page.evaluate("ZOPS.S.paneA+','+ZOPS.S.paneB"))
     page.screenshot(path=f'{OUT}/06_split_desktop.png')
-    page.click('#btnSplit')
+    page.click('#viewctl button[data-views="1"]')
     ctx.close()
 
     # ── Phone: sensors + camera ─────────────────────────────────────────
@@ -181,12 +182,12 @@ with sync_playwright() as p:
         point_at(stm['az'], 3); page.screenshot(path=f'{OUT}/09_ar_phone_storm_horizon.png')
         check('storm marker drawn on AR horizon at its bearing', True, f"{stm['name']} az {stm['az']:.0f}")
     # Split on phone: AR + globe stacked
-    page.tap('#btnSplit'); page.wait_for_timeout(1200)
+    page.tap('#btnView'); page.tap('#viewctl button[data-views="2"]'); page.wait_for_timeout(1200)
     page.screenshot(path=f'{OUT}/10_split_phone.png')
     page.tap('#paneB .pane-switch button[data-v="flat"]'); page.wait_for_timeout(800)
     page.screenshot(path=f'{OUT}/11_split_phone_flat.png')
     check('phone split pane switch AR + FLAT', page.evaluate("ZOPS.S.paneA+','+ZOPS.S.paneB") in ('ar,flat', 'flat,ar'))
-    page.tap('#btnLayers'); page.wait_for_timeout(400); page.screenshot(path=f'{OUT}/12_layers_phone.png')
+    page.tap('#btnMore'); page.tap('#btnLayers'); page.wait_for_timeout(400); page.screenshot(path=f'{OUT}/12_layers_phone.png')
     ctx.close()
 
     # ── Offline: CelesTrak down -> bundled snapshot ─────────────────────

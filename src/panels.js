@@ -310,7 +310,7 @@ export function renderIntel() {
       ${row('Headlines', `${post.headlineCount} (${post.criticalCount} critical · ${post.elevatedCount} elevated)`)}
       ${row('Signals', Object.entries(post.signals || {}).map(([k, v]) => `${k} ${v}`).join(' · '))}</div>
     <div class="card2"><div class="ct">LOCAL BRIEF</div><div>${esc(brief.summary || '')}</div><ul class="plain">${(brief.bullets || []).map((b) => `<li>${esc(typeof b === 'string' ? b : b.text || JSON.stringify(b))}</li>`).join('')}</ul></div>
-    <div class="hint">Trending: ${kw.map((k) => esc(k.keyword || k.term || k[0] || k)).join(' · ') || '—'}<br>Sources: ${src.map((s) => esc(`${s.source || s.name || s[0]} ${s.count ?? s[1] ?? ''}`)).join(' · ') || '—'}</div>
+    <div class="hint">Trending: ${kw.map((k) => esc(k.label)).join(' · ') || '—'}<br>Sources: ${src.map((s) => esc(`${s.label} ${s.count}`)).join(' · ') || '—'}</div>
     <div class="dh sm">WIRE · ${items.length} items</div>
     <div class="news">${items.slice(0, 80).map((x) => { const sev = classifyIntelSeverity(x); return `<a target="_blank" rel="noopener" href="${esc(x.link)}"><span class="sev ${esc(sev)}">${esc(String(sev).toUpperCase())}</span> ${esc(x.title)}<small>${esc(x.source || '')} · ${x.publishedAt ? fmtAge(Date.now() - x.publishedAt) + ' ago' : ''} · ${esc(x.feed)}</small></a>`; }).join('')}</div>`;
 }

@@ -12,6 +12,7 @@ import { SEV_COL } from './events.js';
 import { baseOn, drawTileMesh, zoomFor } from './basemap.js';
 import { openPlace } from './places.js';
 import { myCamFeeds } from './live.js';
+export const FONT = 'Saira Semi Condensed, Roboto Condensed, Ubuntu Sans, system-ui, sans-serif';
 export const KMAX = { globe: 30000, flat: 60000 }; // deep enough for street level (tile zoom ~18)
 
 // raster tiles: one shared cache (basemap.js) for base maps, radar and VIIRS
@@ -79,12 +80,18 @@ export class MapView {
     this.dirty = true;
   }
 
+  // globe radius at ×1: fills the pane, with room for the rim
+  unit() { return (Math.min(this.w, this.h) / 2) * 0.93; }
+  // flat map: smallest zoom. "Fill the screen" keeps a tall pane covered from top to bottom instead of leaving black bars
+  kMin() { return this.mode === 'globe' ? 0.6 : S.view.fill ? Math.max(1, (S.flatProj === 'mercator' ? 1 : 2) * this.h / this.w) : 1; }
+
   projection() {
     const g = d3();
     if (this.mode === 'globe') {
-      const s = (Math.min(this.w, this.h) / 2) * 0.92 * this.k;
+      const s = this.unit() * this.k;
       return g.geoOrthographic().rotate(this.rot).scale(s).translate([this.w / 2, this.h / 2]).clipAngle(90).precision(0.6);
     }
+    this.k = Math.max(this.k, this.kMin());
     const s = (this.w / (2 * Math.PI)) * this.k;
     if (S.flatProj === 'mercator') {
       // keep the map inside ±85.05° (Web Mercator limit)
@@ -135,7 +142,7 @@ export class MapView {
   viewBounds() {
     const wrap = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
     if (this.mode === 'globe') {
-      const s = (Math.min(this.w, this.h) / 2) * 0.92 * this.k, r = Math.min(89, Math.asin(Math.min(1, Math.hypot(this.w, this.h) / 2 / s)) * R2D); // circle around the whole screen
+      const s = this.unit() * this.k, r = Math.min(89, Math.asin(Math.min(1, Math.hypot(this.w, this.h) / 2 / s)) * R2D); // circle around the whole screen
       const lat = -this.rot[1], lon = wrap(-this.rot[0]), dLon = Math.min(180, r / Math.max(0.05, Math.cos(lat * D2R)));
       return { s: Math.max(-90, lat - r), n: Math.min(90, lat + r), w: lon - dLon, e: lon + dLon };
     }
@@ -150,7 +157,7 @@ export class MapView {
     if (e && Number.isFinite(e.lat)) this.centerOn(e.lat, e.lon, e.kind === 'place' ? Math.max(this.k, this.kForZoom(16)) : undefined);
   }
   // the zoom factor k at which base-map tiles of zoom z are shown at their native size
-  kForZoom(z) { const px = 256 * 2 ** z / (2 * Math.PI); return this.mode === 'globe' ? px / (Math.min(this.w, this.h) / 2 * 0.92) : px * 2 * Math.PI / this.w; }
+  kForZoom(z) { const px = 256 * 2 ** z / (2 * Math.PI); return this.mode === 'globe' ? px / this.unit() : px * 2 * Math.PI / this.w; }
 
   bind() {
     const c = this.canvas;
@@ -209,7 +216,7 @@ export class MapView {
   }
 
   setZoom(k) {
-    this.k = this.mode === 'globe' ? clamp(k, 0.6, KMAX.globe) : clamp(k, 1, KMAX.flat);
+    this.k = this.mode === 'globe' ? clamp(k, this.kMin(), KMAX.globe) : clamp(k, this.kMin(), KMAX.flat);
     this.dirty = true;
   }
 
@@ -279,6 +286,8 @@ export class MapView {
       if (t >= 1) { this.anim = null; this.tracking = true; }
       this.dirty = true;
     }
+    if (this.mode === 'globe' && S.view.spin && !S.sel && !this.anim && this.k < 4 && now - this.lastInput > 4000) { this.rot = [this.rot[0] - Math.min(0.25, (now - (this.spinT || now)) * 0.0025), this.rot[1]]; this.dirty = true; }
+    this.spinT = now;
     if (this.tracking) {
       const e = selected();
       if (e && Number.isFinite(e.lat) && (e.kind === 'sat' || e.kind === 'aircraft' || e.kind === 'drone')) {
@@ -315,6 +324,7 @@ export class MapView {
   // street / satellite / dark … tiles on this projection (globe: tiles cut into cells and bent onto the sphere)
   drawBase(ctx, proj, B) {
     this.baseDrawn = this.drawLayerTiles(ctx, proj, B.tile, B.max, 1);
+    if (S.view.bright < 1) { ctx.fillStyle = `rgba(0,0,0,${(1 - S.view.bright).toFixed(2)})`; if (this.mode === 'globe') { ctx.beginPath(); ctx.arc(this.w / 2, this.h / 2, proj.scale(), 0, Math.PI * 2); ctx.fill(); } else ctx.fillRect(0, 0, this.w, this.h); }
     if (B.labels) this.drawLayerTiles(ctx, proj, B.labels, B.max, 0.95);
   }
   drawLayerTiles(ctx, proj, tileFn, maxZ, alpha) {
@@ -323,9 +333,11 @@ export class MapView {
     const n = merc ? 1 : globe ? clamp(Math.ceil(360 / 2 ** z / (this.fast ? 9 : 4.5)), 1, 16) : (z < 6 ? (this.fast ? 2 : 4) : 1);
     const vb = this.viewBounds(), bounds = { s: Math.max(-85.05, vb.s), n: Math.min(85.05, vb.n), w: vb.w, e: vb.e < vb.w ? vb.e + 360 : vb.e };
     if (globe && bounds.e - bounds.w >= 179) { bounds.w = -180; bounds.e = 180; }
-    const project = globe ? (lon, lat) => (this.visible(lon, lat) ? proj([lon, lat]) : null) : (lon, lat) => proj([lon, lat]);
+    // flat: work in longitudes that run on past ±180°, so tiles on both sides of the date line land where they belong
+    if (!globe) { const half = (this.w / 2 / s) * R2D; bounds.w = this.cLon - half; bounds.e = this.cLon + half; }
+    const project = globe ? (lon, lat) => (this.visible(lon, lat) ? proj([lon, lat]) : null) : (lon, lat) => [this.w / 2 + (lon - this.cLon) * D2R * s, proj([this.cLon, lat])[1]];
     this.baseZ = z;
-    return drawTileMesh(ctx, project, { z, bounds, tileFn, n, alpha, dpr: this.dpr, maxTiles: this.fast ? 40 : 72, maxJump: globe ? Infinity : this.w * 0.6 });
+    return drawTileMesh(ctx, project, { z, bounds, tileFn, n, alpha, dpr: this.dpr, maxTiles: this.fast ? 40 : 72, maxJump: Infinity });
   }
 
   draw() {
@@ -335,7 +347,7 @@ export class MapView {
     const date = new Date(S.simTime || Date.now());
     this.hits = [];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#03070d';
+    ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, w, h);
 
     // ocean / sphere (with a base map: the map's own sea colour, so the polar caps the tiles can't reach match it)
@@ -345,13 +357,15 @@ export class MapView {
       const r = proj.scale();
       // ocean: solid colour (land is always lighter, so the globe keeps its colours as it turns); rim glow without canvas shadows
       ctx.fillStyle = sea; ctx.fill();
-      ctx.beginPath(); ctx.arc(w / 2, h / 2, r + 3, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(0,170,255,0.14)'; ctx.lineWidth = 6; ctx.stroke();
-      ctx.beginPath(); ctx.arc(w / 2, h / 2, r + 0.5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(60,190,255,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+      if (S.view.glow && r < Math.hypot(w, h)) { // thin atmosphere, fading outwards
+        const a = ctx.createRadialGradient(w / 2, h / 2, r, w / 2, h / 2, r * 1.07); a.addColorStop(0, 'rgba(110,180,255,0.34)'); a.addColorStop(0.35, 'rgba(80,150,255,0.10)'); a.addColorStop(1, 'rgba(60,120,255,0)');
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, r * 1.07, 0, Math.PI * 2); ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2, true); ctx.fillStyle = a; ctx.fill();
+      }
     } else { ctx.fillStyle = sea; ctx.fill(); }
     if (B?.south) { ctx.beginPath(); path(g.geoCircle().center([0, -90]).radius(4.96)()); ctx.fillStyle = B.south; ctx.fill(); } // Antarctic cap below 85.05°S (tiles stop there)
 
     // graticule (only without a base map: it would show through the polar caps)
-    if (!B) { ctx.beginPath(); path(g.geoGraticule10()); ctx.strokeStyle = 'rgba(0,170,255,0.10)'; ctx.lineWidth = 0.7; ctx.stroke(); }
+    if (!B && !S.view.grid) { ctx.beginPath(); path(g.geoGraticule10()); ctx.strokeStyle = 'rgba(0,170,255,0.10)'; ctx.lineWidth = 0.7; ctx.stroke(); }
 
     const world = S.data.world;
     if (B) this.drawBase(ctx, proj, B);
@@ -360,6 +374,7 @@ export class MapView {
       ctx.strokeStyle = 'rgba(95,205,255,0.6)'; ctx.lineWidth = 0.7; ctx.stroke();
       if (L.borders) { ctx.beginPath(); path(world.borders); ctx.strokeStyle = 'rgba(95,205,255,0.24)'; ctx.lineWidth = 0.5; ctx.stroke(); }
     }
+    if (S.view.grid) { ctx.beginPath(); path(g.geoGraticule10()); ctx.strokeStyle = 'rgba(170,200,230,0.16)'; ctx.lineWidth = 0.7; ctx.stroke(); }
     const tpl = (t) => (z, x, y) => t.replace('{z}', z).replace('{x}', x).replace('{y}', y); // overlays now draw on the globe too
     if (S.overlays.viirs) this.drawLayerTiles(ctx, proj, tpl(TILE.viirs(S.viirsDate || new Date().toISOString().slice(0, 10))), 9, 0.85);
     if (S.overlays.radar) { const r = radarTileUrl(); if (r) this.drawLayerTiles(ctx, proj, tpl(r), 7, 0.7); }
@@ -427,7 +442,7 @@ export class MapView {
       const isSel = sel && sel.kind === 'place' && sel.id === pl.id;
       if (pl.near) {
         ctx.beginPath(); ctx.arc(p[0], p[1] - 10, isSel ? 10 : 8.5, 0, Math.PI * 2); ctx.moveTo(p[0] - 4.5, p[1] - 4); ctx.lineTo(p[0], p[1]); ctx.lineTo(p[0] + 4.5, p[1] - 4);
-        ctx.fillStyle = isSel ? '#ffd27a' : '#ffb020'; ctx.fill(); ctx.fillStyle = '#02060b'; ctx.font = 'bold 9.5px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(String(pl.n || ''), p[0], p[1] - 6.8); ctx.textAlign = 'left';
+        ctx.fillStyle = isSel ? '#ffd27a' : '#ffb020'; ctx.fill(); ctx.fillStyle = '#02060b'; ctx.font = 'bold 9.5px Saira Semi Condensed, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(pl.n || ''), p[0], p[1] - 6.8); ctx.textAlign = 'left';
         if (L.labels && (this.baseZ || 0) >= 14) labels.push({ p, text: String(pl.name).slice(0, 26), color: '#ffcf70', pri: 2 });
       } else {
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] - 7, p[1] - 14); ctx.arc(p[0], p[1] - 17, 7.5, Math.PI * 0.8, Math.PI * 2.2); ctx.closePath(); ctx.fillStyle = '#ff3b30'; ctx.fill();
@@ -439,7 +454,7 @@ export class MapView {
     if (L.quakes) {
       for (const q of S.data.quakes) {
         const p = P(q.lon, q.lat); if (!inView(p)) continue;
-        const r = 2 + Math.max(0, q.mag - 2.5) * 2.2, age = (Date.now() - q.time) / 86400e3;
+        const r = (2 + Math.max(0, q.mag - 2.5) * 2.2) * S.view.marks, age = (Date.now() - q.time) / 86400e3;
         ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255,140,40,${0.15 + 0.35 * (1 - Math.min(1, age))})`; ctx.fill();
         ctx.strokeStyle = '#ff8c28'; ctx.lineWidth = 1; ctx.stroke();
@@ -514,7 +529,7 @@ export class MapView {
           let ang = 0;
           if (a.track !== null) { const q = destPoint(a.lat, a.lon, a.track, 30); const pq = proj([q[1], q[0]]); if (pq) ang = Math.atan2(pq[1] - p[1], pq[0] - p[0]); }
           const emerg = /^7[56]00|^7700$/.test(a.squawk || '');
-          const size = this.k >= 8 ? 24 : this.k >= 3 ? 19 : 15;
+          const size = (this.k >= 8 ? 24 : this.k >= 3 ? 19 : 15) * S.view.marks;
           drawAircraftIcon(ctx, p[0], p[1], (ang * 180) / Math.PI + 90, a, emerg ? '#ff3df5' : a.military ? '#ff4d5e' : '#ffd34d', size, a.snap ? 0.6 : 1);
           if (emerg) { ctx.beginPath(); ctx.arc(p[0], p[1], size * 0.6, 0, Math.PI * 2); ctx.strokeStyle = '#ff3df5'; ctx.lineWidth = 1.5; ctx.stroke(); }
         }
@@ -542,9 +557,9 @@ export class MapView {
       for (const s of S.data.sats) {
         if (s.bad || !Number.isFinite(s.lat)) continue;
         const p = P(s.lon, s.lat); if (!inView(p, 4)) continue;
-        const r = big ? 1.2 : 2.2;
+        const r = (big ? 1.1 : 1.9) * S.view.marks;
         ctx.fillStyle = s.sunlit ? '#e9f6ff' : '#6b7c8f';
-        ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
+        if (big) ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2); else { ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill(); }
         this.hits.push({ x: p[0], y: p[1], r: 3, kind: 'sat', id: s.id });
         if (!big && L.labels && /\b(ISS|TIANHE|CSS|HST)\b/.test(s.name)) labels.push({ p, text: s.name.replace(/\s*\(.*\)/, ''), color: '#bfe7ff', pri: 2 });
       }
@@ -599,12 +614,12 @@ export class MapView {
 
     drawLabels(ctx, labels, w, h);
 
-    // scale bar / footer
-    ctx.fillStyle = 'rgba(140,210,255,0.6)'; ctx.font = '10px ui-monospace, monospace';
-    const kmPerPx = this.mode === 'globe' ? EARTH_R / proj.scale() : (2 * Math.PI * EARTH_R) / (2 * Math.PI * proj.scale());
-    const d100 = kmPerPx * 100, dTxt = d100 >= 10 ? Math.round(d100).toLocaleString() + ' km' : d100 >= 1 ? d100.toFixed(1) + ' km' : Math.round(d100 * 1000) + ' m';
-    ctx.fillText(`${this.mode === 'globe' ? 'GLOBE' : 'FLAT'} · ×${this.k < 100 ? this.k.toFixed(1) : Math.round(this.k).toLocaleString()} · ~${dTxt} / 100 px${this.mode === 'flat' ? ' (at equator)' : ''}`, 8, h - 8);
-    if (B) { const at = B.attr + (this.baseZ ? ' · z' + this.baseZ : ''); ctx.font = '10px system-ui, sans-serif'; const tw = ctx.measureText(at).width; ctx.fillStyle = 'rgba(1,3,7,0.7)'; ctx.fillRect(w - tw - 10, h - 15, tw + 10, 15); ctx.fillStyle = 'rgba(170,195,215,0.85)'; ctx.fillText(at, w - tw - 5, h - 4); }
+    // scale bar (a round distance) + map credit
+    const kmPerPx = EARTH_R / proj.scale(), raw = kmPerPx * 90, mag = 10 ** Math.floor(Math.log10(raw)), nice = [5, 2, 1].find((x) => x * mag <= raw) * mag, len = nice / kmPerPx;
+    const narrow = w < 460, y0 = h - (narrow && B ? 26 : 12);
+    ctx.strokeStyle = 'rgba(225,232,240,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(12.5, y0 - 4); ctx.lineTo(12.5, y0 + 0.5); ctx.lineTo(12.5 + len, y0 + 0.5); ctx.lineTo(12.5 + len, y0 - 4); ctx.stroke();
+    ctx.fillStyle = 'rgba(225,232,240,0.75)'; ctx.font = `11px ${FONT}`; ctx.fillText((nice >= 1 ? nice.toLocaleString() + ' km' : Math.round(nice * 1000) + ' m') + (this.mode === 'flat' ? ' at the equator' : ''), 20 + len, y0 + 1);
+    if (B) { ctx.font = `10px ${FONT}`; const tw = ctx.measureText(B.attr).width; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(w - tw - 12, h - 15, tw + 12, 15); ctx.fillStyle = 'rgba(170,180,190,0.85)'; ctx.fillText(B.attr, w - tw - 6, h - 4); }
   }
 }
 
@@ -633,13 +648,13 @@ export function drawLabels(ctx, labels, w, h) {
   labels.sort((a, b) => (b.pri || 0) - (a.pri || 0));
   const boxes = [];
   for (const l of labels) {
-    ctx.font = `${l.bold ? '600 12px' : '10px'} ui-monospace, Menlo, monospace`;
+    const z = S.view.labels; ctx.font = `${l.bold ? 600 : 500} ${(l.bold ? 13 : 11.5) * z}px ${FONT}`;
     const tw = ctx.measureText(l.text).width, x = l.p[0] + 9, y = l.p[1] - 7;
-    const b = [x - 2, y - 11, x + tw + 2, y + 3];
+    const b = [x - 3, y - 11 * z, x + tw + 3, y + 4 * z];
     if (b[2] > w || b[1] < 0) continue;
     if (boxes.some((o) => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]))) continue;
     boxes.push(b);
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(l.text, x, y); // outline instead of a box: the map stays visible
     ctx.fillStyle = l.color || '#fff'; ctx.fillText(l.text, x, y);
   }
 }
