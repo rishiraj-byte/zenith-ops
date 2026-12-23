@@ -54,12 +54,12 @@ device. It uses no AI, needs no server and sends nothing anywhere.
 From 5.4.0 on, installed apps (Android and PC) update themselves, so an installer is needed only for changes to the native part.
 - The app reads `update/latest.json` from this repository 15 seconds after start and then every 6 hours. If the version is newer it
   downloads only the changed files. The update starts at the next launch, or at once with **Restart now**.
-- The manifest is **signed** (RSA, SHA-256) and the app holds the public key, so write access to this repository alone is not enough to
+- The manifest names the exact commit to download from, is **signed** (RSA, SHA-256), and the app holds the public key, so write access to this repository alone is not enough to
   change what runs on a device. Every file must match its SHA-256. Older versions are refused.
 - A version that fails to start is dropped and the previous one comes back by itself.
 - Setup → App: check now, switch automatic updates off, or go back to the installed version.
 
-Publishing: `tools/publish_update.py` (its header shows the three commands). The private key is never in this repository.
+Publishing: `tools/publish_update.py` (its header shows the commands). The private key is never in this repository.
 
 ### Live data check
 Setup → **Check live data** (or tell the Navigator "check live data") tests every feed on the device itself, over its own network.

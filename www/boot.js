@@ -18,7 +18,7 @@
     var k = await crypto.subtle.importKey('spki', bytes(PUB), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, bytes(m.sig), new TextEncoder().encode(m.payload)))) throw new Error('update signature is not valid');
     var p = JSON.parse(m.payload);
-    if (p.app !== 'zenith-ops' || !Number.isInteger(p.code) || !p.files || !/^v[0-9]+(\.[0-9]+){1,3}$/.test(p.ref)) throw new Error('update manifest is not valid');
+    if (p.app !== 'zenith-ops' || !Number.isInteger(p.code) || !p.files || !/^[0-9a-f]{40}$/.test(p.ref)) throw new Error('update manifest is not valid');
     for (var f in p.files) if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*(\.[A-Za-z0-9_.-]+)?$/.test(f) || f.indexOf('..') >= 0 || !/^[0-9a-f]{64}$/.test(p.files[f].h)) throw new Error('update manifest is not valid');
     return p;
   }

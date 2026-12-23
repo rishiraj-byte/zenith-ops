@@ -23,13 +23,13 @@ INST = json.loads(rd('version.json')); HAVE = INST['code']
 def release(ver, code, change, by=key):
     files = {f: dict(x) for f, x in INST['files'].items()}
     for f, b in change.items(): files[f] = {'h': hashlib.sha256(b).hexdigest(), 's': len(b)}
-    p = json.dumps({'app': 'zenith-ops', 'version': ver, 'code': code, 'minBoot': 1, 'ref': 'v' + ver, 'notes': ['Test note'], 'files': files}, separators=(',', ':'))
+    p = json.dumps({'app': 'zenith-ops', 'version': ver, 'code': code, 'minBoot': 1, 'ref': hashlib.sha1(ver.encode()).hexdigest(), 'notes': ['Test note'], 'files': files}, separators=(',', ':'))
     return json.dumps({'payload': p, 'sig': base64.b64encode(by.sign(p.encode(), padding.PKCS1v15(), hashes.SHA256())).decode()})
 net = {'feed': '', 'files': {}, 'got': []}
 def github(r):
     u = r.request.url; h = {'access-control-allow-origin': '*'}
     if u.endswith('/main/update/latest.json'): return r.fulfill(status=200, body=net['feed'], headers=h)
-    m = re.match(r'https://raw\.githubusercontent\.com/rishiraj-byte/zenith-ops/v[\d.]+/www/(.+)$', u)
+    m = re.match(r'https://raw\.githubusercontent\.com/rishiraj-byte/zenith-ops/[0-9a-f]{40}/www/(.+)$', u)
     if not m: return r.fallback()
     net['got'].append(m.group(1)); b = net['files'].get(m.group(1)); return r.fulfill(status=200 if b is not None else 404, body=b or b'', headers=h)
 def open_page(ctx):
